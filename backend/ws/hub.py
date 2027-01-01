@@ -86,6 +86,7 @@ class RoomConfig:
     next_hand_delay: float = 4.0
     quick_wait: float = 30.0
     public: bool = False
+    study: bool = False
     tutor: bool = False  # guided game: coach notes after every discard
 
 
@@ -142,6 +143,13 @@ class Room:
         self.match: MatchState | None = None
         self.game: GameState | None = None
         self.version = 0
+        self.before_result: dict[str, Any] | None = None
+        self.reselect_review: dict[str, Any] | None = None
+        self.adopted_reviews: dict[str, dict[str, Any]] = {}
+        self.pending_review: dict[str, Any] | None = None
+        self.paused = False
+        self.reveal_bots = False
+        self.frozen_seconds: float | None = None
         self.lock = asyncio.Lock()
         self.spectators: list[Socket] = []
         self.save_hook = save_hook
@@ -431,7 +439,7 @@ class Room:
         await asyncio.sleep(get_settings().grace_period_sec)
         async with self.lock:
             st = self.seats[seat]
-            if st is None or st.disconnected_at != since or not self._playing:
+            if self.paused or self._solo() == seat or st is None or st.disconnected_at != since or not self._playing:
                 return
             st.taken_over = True
             if st.agent is None:
@@ -488,8 +496,14 @@ class Room:
         else:
             self.hand_seed = self.rng.randrange(2**62)
             self.game = start_hand(self.match, seed=self.hand_seed)
+        self.before_result = None
+        self.pending_review = None
+        self.paused = self.reveal_bots = False
+        self.frozen_seconds = None
         self.hand_no = self.match.hands_played + 1
         self.hand_end, self.hand_saved, self.next_hand_at = None, False, None
+        self.reselect_review = None
+        self.adopted_reviews = {}
         self.decisions = {}
         self.actions = []
         self.hand_started_at = time.time()
@@ -499,6 +513,53 @@ class Room:
                 "hand": list(self.game.hands[seat]), "flowers": list(self.game.flowers[seat]),
             })
         await self._after_change([])
+
+    def _solo(self) -> int | None:
+        # Count original seats, never controllers: a disconnected human is still human.
+        if not self.config.study or self.kind not in ("PRIVATE", "QUICK") or any(s is None for s in self.seats):
+            return None
+        people = [s.index for s in self.seats if s and not s.is_bot]
+        return people[0] if len(people) == 1 else None
+
+    async def _study(self, seat: int, payload: dict[str, Any]) -> None:
+        g = self.game
+        if seat != self._solo() or g is None or payload.get("game_id") != g.game_id:
+            return
+        command = payload.get("command")
+        if command == "next" and self.status == "ROUND_END":
+            await self._advance_hand()
+            return
+        if self.status != "IN_GAME" or g.phase is Phase.ENDED:
+            return
+        if command == "pause" and not self.paused:
+            self.version += 1  # invalidate every pending bot and timeout callback
+            self.paused = True
+            self.frozen_seconds = (max(0.0, self.deadline - time.time())
+                                   if self.deadline is not None else None)
+            self.deadline = None
+        elif command in ("resume", "commit") and self.paused:
+            review = self.pending_review
+            if command == "commit" and review is None:
+                return
+            if review:
+                self.reselect_review = review if command == "resume" else None
+            self.pending_review = None
+            self.paused = False
+            if self.frozen_seconds is not None:
+                self.deadline = time.time() + self.frozen_seconds
+            self.frozen_seconds = None
+            if command == "commit" and review:
+                await self._human_action(seat, review["chosen"])
+                return
+            self._schedule_actors()
+        elif command in ("show", "hide"):
+            self.reveal_bots = command == "show"
+        else:
+            return
+        self._persist()
+        await self._send_seat(seat, "STATE_UPDATE", self._view(g, seat))
+        if not self.paused and seat in self._actors(g):
+            await self._send_seat(seat, "ACTION_REQUEST", self._request(seat))
 
     async def handle(self, seat: int, msg: dict[str, Any]) -> None:
         kind = msg.get("type")
@@ -513,7 +574,11 @@ class Room:
                                                    "room": self.public()})
             return
         async with self.lock:
-            if kind == "CHAT":
+            if kind == "STUDY":
+                await self._study(seat, payload)
+            elif self.paused and kind in ("ACTION", "EXTEND_TIME"):
+                return
+            elif kind == "CHAT":
                 text = clean_text(str(payload.get("message", "")))
                 if text:
                     await self._broadcast("CHAT", {"seat": seat, "message": text})
@@ -602,13 +667,25 @@ class Room:
                 and action not in self._available_actions(self.game, seat)):
             await self._sync_one(seat, None)
             return
+        threshold = payload.get("review_threshold")
+        if (type(threshold) is int and 5 <= threshold <= 100 and seat == self._solo()
+                and action.type in (ActionType.DISCARD, ActionType.TING)
+                and action in get_legal_actions(self.game, seat)):
+            from backend.review import judge_decision
+
+            review = judge_decision(self.game, seat, action)
+            if review and round(review["cost"] * 100, 1) >= threshold:
+                # Freeze before apply_action: even immediate bot claims must wait.
+                self.pending_review = {**review, "threshold": threshold}
+                await self._study(seat, {"command": "pause", "game_id": self.game.game_id})
+                return
         verdict = None
         if self.scenario is not None and not self.scenario_judged:
             from backend.hints.scenario import judge
 
             verdict = judge(self.game, seat, action)  # on the position before the move
         try:
-            await self._apply(seat, action)
+            await self._apply(seat, action, human=True)
         except IllegalAction as e:
             await self._error(seat, "INVALID_ACTION", str(e))
             await self._sync_one(seat, None)
@@ -617,8 +694,8 @@ class Room:
             self.scenario_judged = True
             await self._send_seat(seat, "SCENARIO_RESULT", verdict)
 
-    async def _apply(self, seat: int, action: Action, decision: dict[str, Any] | None = None
-                     ) -> None:
+    async def _apply(self, seat: int, action: Action, decision: dict[str, Any] | None = None,
+                     *, human: bool = False) -> None:
         assert self.game is not None
         seq = len(self.game.events)
         coach: list[dict[str, Any]] | None = None
@@ -626,6 +703,12 @@ class Room:
             coach = [c.to_dict() for c in score_all_discards(self.game, seat)]
         before = set(self._actors(self.game))
         self.game, events = apply_action(self.game, seat, action)
+        # Consume only after a legal move, before the hand can be saved.
+        review, self.reselect_review = self.reselect_review, None
+        if (human and review and action.type in (ActionType.DISCARD, ActionType.TING)
+                and action.to_dict() == review["suggested"]
+                and action.tile != review["chosen"]["tile"]):
+            self.adopted_reviews[str(len(self.actions))] = review
         self.actions.append([seat, encode_action(action)])
         self._settle_bot_claims(events)
         if not set(self._actors(self.game)) <= before:
@@ -733,9 +816,16 @@ class Room:
         self._schedule_actors()
 
     def _view(self, g: GameState, seat: int | None) -> dict[str, Any]:
-        view = masked_state(g, seat)
+        solo = seat is not None and seat == self._solo()
+        view = masked_state(g, seat, reveal_all=solo and self.reveal_bots)
         if g.phase is Phase.RESPONSE:
             view["acting"] = [p for p in view["acting"] if p in self._actors(g)]
+        if solo:
+            view["study"] = {"paused": self.paused, "revealed": self.reveal_bots}
+            if self.paused:
+                if self.pending_review:
+                    view["study"]["review"] = self.pending_review
+                view["acting"] = []
         return {**view, "hand_no": self.hand_no}
 
     def _request(self, seat: int) -> dict[str, Any]:
@@ -769,6 +859,8 @@ class Room:
             self.deadline = time.time() + self.config.time_limit
 
     def _schedule_actors(self) -> None:
+        if self.paused:
+            return
         g = self.game
         if g is None or g.phase is Phase.ENDED:
             return
@@ -881,6 +973,8 @@ class Room:
             else:  # the result screen links to the replay only once it can be opened
                 self.hand_saved = True
                 await self._broadcast("HAND_SAVED", {"game_id": g.game_id})
+        if self._solo() is not None:
+            self.before_result = asdict(m)
         self.match = finish_hand(m, g)
         if self.scenario is not None:
             self.match.finished = True  # practice scenarios are a single hand
@@ -909,6 +1003,8 @@ class Room:
             return
         self.status = "ROUND_END"
         self._persist()
+        if self._solo() is not None:
+            return
         await self._broadcast("NEXT_HAND_IN", {"seconds": self.config.next_hand_delay})
         self._schedule_next_hand()
 
@@ -917,6 +1013,8 @@ class Room:
         return {"final_scores": self.match.scores, "ranks": ranks(self.match.scores)}
 
     def _schedule_next_hand(self) -> None:
+        if self._solo() is not None:
+            return
         self.next_hand_at = time.time() + self.config.next_hand_delay
         self._spawn(self._next_hand_later(self.version))
 
@@ -925,13 +1023,16 @@ class Room:
         async with self.lock:
             if self.version != version or self.status != "ROUND_END":
                 return
-            assert self.match is not None
-            self.status = "IN_GAME"
-            await self._broadcast("NEXT_ROUND", {
-                "dealer": self.match.dealer, "dealer_streak": self.match.dealer_streak,
-                "round_wind": self.match.round_wind,
-            })
-            await self._new_hand()
+            await self._advance_hand()
+
+    async def _advance_hand(self) -> None:
+        assert self.match is not None
+        self.status = "IN_GAME"
+        await self._broadcast("NEXT_ROUND", {
+            "dealer": self.match.dealer, "dealer_streak": self.match.dealer_streak,
+            "round_wind": self.match.round_wind,
+        })
+        await self._new_hand()
 
     # ------------------------------------------------------------ messaging
     def _audience(self) -> list[tuple[Socket, int | None]]:
@@ -995,6 +1096,12 @@ class Room:
             } for s in self.seats],
             "match": None if self.match is None else asdict(self.match),
             "ruleset": self.game.ruleset if self.game is not None else RULESET,
+            "pending_review": self.pending_review,
+            "reselect_review": self.reselect_review,
+            "adopted_reviews": dict(self.adopted_reviews),
+            "paused": self.paused, "frozen_seconds": self.frozen_seconds,
+            "before_result": self.before_result, "hand_end": self.hand_end,
+            "hand_saved": self.hand_saved,
             "hand_seed": self.hand_seed, "actions": list(self.actions),
             "game_id": self.game.game_id if self.game is not None else None,
             "public": self.public(),
@@ -1041,17 +1148,28 @@ class Room:
         m = snap["match"]
         if m is not None:
             self.match = MatchState(**{**m, "rules": Rules(**m["rules"])})
+        self.paused = bool(snap.get("paused")) and self._solo() is not None
+        self.reselect_review = snap.get("reselect_review")
+        self.adopted_reviews = dict(snap.get("adopted_reviews", {}))
+        self.pending_review = snap.get("pending_review") if self.paused else None
+        self.frozen_seconds = snap.get("frozen_seconds")
         self.hand_seed = snap["hand_seed"]
         self.quick_ratings = list(snap.get("quick_ratings") or [])
-        if self.status == "IN_GAME" and self.match is not None and self.hand_seed is not None:
-            g = start_hand(self.match, seed=self.hand_seed, ruleset=snap.get("ruleset", 1))
+        start = self.match if self.status == "IN_GAME" else None
+        if self.status == "ROUND_END" and self._solo() is not None and snap.get("before_result"):
+            original = self.before_result = snap["before_result"]
+            start = MatchState(**{**original, "rules": Rules(**original["rules"])})
+            self.hand_end = snap["hand_end"]
+            self.hand_saved = snap["hand_saved"]
+        if start is not None and self.hand_seed is not None:
+            g = start_hand(start, seed=self.hand_seed, ruleset=snap.get("ruleset", 1))
             if snap.get("game_id"):
                 g = dataclasses.replace(g, game_id=snap["game_id"])  # replays stay linked
             for seat, aid in snap["actions"]:
                 g, _ = apply_action(g, seat, decode_action(aid))
             self.game = g
             self.actions = [list(a) for a in snap["actions"]]
-            self.hand_no = self.match.hands_played + 1
+            self.hand_no = start.hands_played + 1
         self.version += 1
 
     async def resume(self) -> None:
@@ -1082,7 +1200,7 @@ class Room:
             await self._send(t, "ROOM_STATE", self.public())
             if self.game is not None:
                 await self._send(t, "STATE_UPDATE", self._view(self.game, seat))
-                if seat is not None and seat in self._actors(self.game):
+                if not self.paused and seat is not None and seat in self._actors(self.game):
                     await self._send(t, "ACTION_REQUEST", self._request(seat))
             await self._send_hand_end(t)
             if seat is not None and self.rematch is not None:
@@ -1115,6 +1233,8 @@ class Room:
         cfg = get_settings()
         if self.status == "GAME_END":
             return now - self.touched_at > cfg.finished_room_ttl_sec
+        if self._solo() is not None and self._playing and not self._audience():
+            return now - self.touched_at > max(3600, cfg.abandoned_room_ttl_sec)
         return (self.status == "WAITING" and not self._audience()
                 and now - self.touched_at > cfg.abandoned_room_ttl_sec)
 

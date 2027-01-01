@@ -40,6 +40,7 @@ class ConfigIn(BaseModel):
     next_hand_delay: float = Field(4.0, ge=0, le=30)
     quick_wait: float = Field(30.0, ge=0, le=120)
     public: bool = False
+    study: bool = False
     tutor: bool = False
 
     def to_config(self) -> RoomConfig:
@@ -86,14 +87,14 @@ def _room_or_404(manager: RoomManager, room_id: str) -> Room:
 
 
 @router.post("/quick/join", response_model=JoinOut)
-async def quick_join(body: JoinIn, user: OptionalUserDep, manager: ManagerDep) -> JoinOut:
+async def quick_join(body: JoinIn, user: OptionalUserDep, manager: ManagerDep, study: bool = False) -> JoinOut:
     """Quick match: join a waiting room of players within ±200 rating, or open one; bots fill
     the empty seats after `quick_wait` seconds (SPEC 13 OQ-09)."""
     rating = float(user.elo_human) if user else 1500.0
     room = manager.find_quick(rating)
     created = room is None
     if room is None:
-        room = manager.create(new_id(), "QUICK", RoomConfig(), None)
+        room = manager.create(new_id(), "QUICK", RoomConfig(study=study), None)
     out = _join(room, user, JoinIn(seat=None, name=body.name))
     room.rate(out.seat, rating)
     if created:
