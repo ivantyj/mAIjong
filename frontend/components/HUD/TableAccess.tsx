@@ -114,7 +114,7 @@ export function useTableKeys() {
         }
         case "x":
         case "Escape": { const a = find("PASS"); if (a) st.act(a); else handled = false; break; }
-        case "?": st.requestHint(); break;
+        case "?": st.toggleHint(); break;
         default: handled = false;
       }
       if (handled) e.preventDefault();

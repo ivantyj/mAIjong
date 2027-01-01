@@ -15,19 +15,20 @@ export function HintButton() {
   const view = useGame((s) => s.view);
   const seat = useGame((s) => s.seat);
   const legal = useGame((s) => s.legal);
-  const request = useGame((s) => s.requestHint);
+  const open = useGame((s) => s.hintOpen);
+  const toggle = useGame((s) => s.toggleHint);
   const t = useT();
   const canDiscard = legal.some((a) => a.action_type === "DISCARD");
   if (!view || view.phase !== "DISCARD" || view.turn !== seat || !canDiscard) return null;
   return (
-    <GameButton variant="green" size="lg" onClick={request}>
+    <GameButton variant={open ? "primary" : "green"} size="lg" aria-pressed={open} onClick={toggle}>
       <Lightbulb size={22} strokeWidth={2.6} aria-hidden="true" />{t("提示")}
     </GameButton>
   );
 }
 
 export function HintPanel() {
-  const hint = useGame((s) => s.hint);
+  const hint = useGame((s) => s.hintOpen ? s.hint : null);
   const close = useGame((s) => s.closeHint);
   const select = useGame((s) => s.select);
   const selected = useGame((s) => s.selected);

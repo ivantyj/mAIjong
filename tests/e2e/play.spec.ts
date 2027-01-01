@@ -564,10 +564,18 @@ test("keys go on playing the table after a mouse click on a button", async ({ pa
   const mine = page.locator("aside p").filter({ hasText: /訪客\d+.* 打出/ });
   const before = await mine.count();
   await hint.click();
-  await expect(page.getByRole("region", { name: "打牌提示" })).toBeVisible();
+  const panel = page.getByRole("region", { name: "打牌提示" });
+  await expect(panel).toBeVisible();
+  await expect(hint).toHaveAttribute("aria-pressed", "true");
+  await hint.click();
+  await expect(panel).toBeHidden();
+  await expect(hint).toHaveAttribute("aria-pressed", "false");
+  await hint.click();
+  await expect(panel).toBeVisible();
   await page.keyboard.press("ArrowRight");
   await page.keyboard.press("Enter");
   await expect(mine).toHaveCount(before + 1);
+  await expect(panel).toBeHidden();
 });
 
 for (const [width, height] of [[1440, 900], [1280, 720], [1024, 768], [844, 390], [667, 375]]) {

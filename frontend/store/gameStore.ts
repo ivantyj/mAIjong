@@ -95,6 +95,7 @@ interface GameState {
   nextHandAt: number | null;
   gameEnd: GameEnd | null;
   rematch: Rematch | null;
+  hintOpen: boolean;
   hint: Hint | null;
   coach: CoachNoteData | null;
   /** practice scenarios: how the key move rated */
@@ -111,7 +112,7 @@ interface GameState {
   act: (a: Action) => void;
   select: (tile: number | null) => void;
   sendChat: (text: string) => void;
-  requestHint: () => void;
+  toggleHint: () => void;
   closeHint: () => void;
   dismissResult: () => void;
   watchFrom: (seat: number) => void;
@@ -183,6 +184,7 @@ const initial = {
   nextHandAt: null,
   gameEnd: null,
   rematch: null,
+  hintOpen: false,
   hint: null,
   coach: null,
   away: {},
@@ -205,13 +207,17 @@ export const useGame = create<GameState>((set, get) => ({
   },
   act: (a) => {
     get().sender?.({ type: "ACTION", payload: a });
-    set({ legal: [], deadline: null, waits: {}, selected: null, hint: null });
+    set({ legal: [], deadline: null, waits: {}, selected: null, hintOpen: false, hint: null });
   },
-  requestHint: () => {
-    set({ error: null });
-    get().sender?.({ type: "HINT_REQUEST" });
+  toggleHint: () => {
+    const { hintOpen, hint, sender, legal } = get();
+    if (hintOpen) return get().closeHint();
+    if (!sender || !legal.some((a) => a.action_type === "DISCARD")) return;
+    set({ hintOpen: true, error: null });
+    // Reopening the same decision should not spend another hint.
+    if (!hint) sender({ type: "HINT_REQUEST" });
   },
-  closeHint: () => set({ hint: null }),
+  closeHint: () => set({ hintOpen: false }),
   sendChat: (message) => {
     const text = message.trim();
     if (text) get().sender?.({ type: "CHAT", payload: { message: text } });
@@ -242,6 +248,7 @@ export const useGame = create<GameState>((set, get) => ({
         const room = get().room;
         useAccount.getState().resetHandRewards();
         set({
+          hintOpen: false, hint: null,
           win: null, drawn: false, drawInfo: null, nextHandAt: null, log: [], gameEnd: null,
           room: room ? { ...room, status: "IN_GAME" } : room,
         });
@@ -267,7 +274,10 @@ export const useGame = create<GameState>((set, get) => ({
             set({ win: null, drawn: false, drawInfo: null, nextHandAt: null, gameEnd: null, log: [] });
           }
         }
-        set({ view, ...(stillActing ? {} : { legal: [], deadline: null }) });
+        set({ view,
+          ...(!stillActing || view.phase !== "DISCARD" || view.turn !== mine || prev?.game_id !== view.game_id
+            ? { hintOpen: false, hint: null } : {}),
+          ...(stillActing ? {} : { legal: [], deadline: null }) });
         break;
       }
       case "ACTION_REQUEST":
@@ -285,12 +295,12 @@ export const useGame = create<GameState>((set, get) => ({
       }
       case "WIN_DECLARED":
         if (p.game_id && p.game_id === get().resultOf) break;  // already shown, maybe dismissed
-        set({ resultOf: (p.game_id as string | undefined) ?? null, win: p as unknown as WinPayload,
+        set({ hintOpen: false, hint: null, resultOf: (p.game_id as string | undefined) ?? null, win: p as unknown as WinPayload,
           legal: [], deadline: null, waits: {} });
         break;
       case "ROUND_DRAW":
         if (p.game_id && p.game_id === get().resultOf) break;
-        set({ resultOf: (p.game_id as string | undefined) ?? null, drawn: true, legal: [], deadline: null,
+        set({ hintOpen: false, hint: null, resultOf: (p.game_id as string | undefined) ?? null, drawn: true, legal: [], deadline: null,
           drawInfo: Array.isArray(p.tenpai)
             ? { tenpai: p.tenpai as boolean[], declared: (p.declared as boolean[] | undefined) ?? [] } : null });
         break;
@@ -332,9 +342,10 @@ export const useGame = create<GameState>((set, get) => ({
         useAccount.getState().applyProgress((p.events ?? []) as ProgressEvent[]);
         break;
       case "HINT_RESULT":
-        set({ hint: p as unknown as Hint });
+        if (get().hintOpen) set({ hint: p as unknown as Hint });
         break;
       case "ERROR":
+        if (!get().hint) get().closeHint();
         set({ error: `${p.message ?? p.code}` });
         setTimeout(() => {
           if (get().error === `${p.message ?? p.code}`) set({ error: null });
