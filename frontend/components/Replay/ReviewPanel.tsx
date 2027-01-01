@@ -49,17 +49,20 @@ function MoveBox({ label, move, facts, d }: { label: string; move: Move; facts: 
 
 function DecisionCard({ d }: { d: ReviewDecision }) {
   const t = useT();
+  const original = d.adopted;
   const same = d.chosen.action_type === d.suggested.action_type && d.chosen.tile === d.suggested.tile;
   return (
     <section data-review-card aria-label={t("這一步的檢討")} className="rounded-2xl bg-ivory/8 p-3 ring-1 ring-ivory/15">
       <p className="flex items-center justify-between gap-2">
         <span className="text-mist">{t("第 {n} 巡", { n: d.turn })}</span><Verdict v={d.verdict} />
       </p>
+      {original && <p className="mt-2 font-bold text-cyan">採納即時建議 · 差距 {Math.round(original.cost * 1000) / 10} 分</p>}
       <div className="mt-2 flex gap-2">
-        <MoveBox label={t("實際")} move={d.chosen} facts={d.mine} d={d} />
-        {!same && <MoveBox label={t("AI 建議")} move={d.suggested} facts={d.ai} d={d} />}
+        {original && <MoveBox label="原本想打" move={original.chosen} facts={original.mine} d={d} />}
+        <MoveBox label={original ? "採納後打出" : t("實際")} move={d.chosen} facts={original ? original.ai : d.mine} d={d} />
+        {!original && !same && <MoveBox label={t("AI 建議")} move={d.suggested} facts={d.ai} d={d} />}
       </div>
-      {reviewReasons(d).map((r) => <p key={r} className="mt-2 leading-snug">{r}</p>)}
+      {reviewReasons(original ?? d).map((r) => <p key={r} className="mt-2 leading-snug">{r}</p>)}
     </section>
   );
 }
@@ -78,7 +81,7 @@ function DecisionList({ items, step, onJump }: { items: ReviewDecision[]; step: 
               {played !== null && <TileImage id={played} width={20} />}
               <span className="min-w-0 flex-1">
                 <span className="block text-xs text-mist">{t("第 {n} 巡", { n: d.turn })}</span>
-                <span className="block truncate">{describeAction(d.chosen)}</span>
+                <span className="block truncate">{d.adopted && describeAction(d.adopted.chosen) + " → "}{describeAction(d.chosen)}</span>
               </span>
               <Verdict v={d.verdict} />
             </button>
@@ -117,6 +120,7 @@ export function ReviewPanel({ review, name, failed, onRetry, step, onJump }: {
   }
   if (!review) return <p className="text-mist" role="status">{t("正在檢討這手牌…")}</p>;
   const here = review.decisions.find((d) => d.step === step);
+  const adopted = review.decisions.filter(d => d.adopted);
   const key = review.key_steps.map((k) => review.decisions.find((d) => d.step === k)!);
   const skipped = review.automatic > 0
     && <p className="text-xs text-mist">{t("有 {n} 次是逾時或離線時由電腦代打，沒有算進來。", { n: review.automatic })}</p>;
@@ -137,6 +141,10 @@ export function ReviewPanel({ review, name, failed, onRetry, step, onJump }: {
           ))}
         </ul>
       </div>
+      {adopted.length > 0 && <div>
+        <h2 className="font-display text-lg text-cyan">採納即時建議 · {adopted.length} 次</h2>
+        <DecisionList items={adopted} step={step} onJump={jump} />
+      </div>}
       <div>
         <h2 className="font-display text-xl">{t("最值得檢討")}</h2>
         {key.length ? <DecisionList items={key} step={step} onJump={jump} />
@@ -158,9 +166,9 @@ export function ReviewPanel({ review, name, failed, onRetry, step, onJump }: {
 export function ReviewMarks({ review, last }: { review: HandReview; last: number }) {
   return (
     <div className="pointer-events-none absolute inset-x-2 -top-1.5 h-2" aria-hidden="true">
-      {review.decisions.filter((d) => d.verdict === "questionable").map((d) => (
+      {review.decisions.filter((d) => d.adopted || d.verdict === "questionable").map((d) => (
         <span key={d.step} data-review-mark
-          className={`absolute bottom-0 w-1 -translate-x-1/2 rounded-full bg-zhong ${review.key_steps.includes(d.step) ? "h-3" : "h-1.5"}`}
+          className={`absolute bottom-0 w-1 -translate-x-1/2 rounded-full ${d.adopted ? "bg-cyan h-3" : review.key_steps.includes(d.step) ? "bg-zhong h-3" : "bg-zhong h-1.5"}`}
           style={{ left: `${(d.step / Math.max(1, last)) * 100}%` }} />
       ))}
     </div>

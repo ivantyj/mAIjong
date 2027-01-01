@@ -167,7 +167,8 @@ def _hand(row: GamePlayer, g: Game) -> dict[str, Any]:
     r = g.result or {}
     outcome = "draw" if r.get("kind") == "DRAW" else "self_draw" if row.self_draw \
         else "win" if row.won else "deal_in" if row.dealt_in else "other"
-    return {"game_id": g.id, "seat": row.seat, "round_wind": g.round_wind,
+    return {**({"adopted_count": r["adopted_count"]} if r.get("adopted_count") else {}),
+            "game_id": g.id, "seat": row.seat, "round_wind": g.round_wind,
             "hand_index": g.dealer_seq, "dealer_streak": g.dealer_streak, "outcome": outcome,
             # what the winner's hand was worth, whoever that was
             "tai": r.get("tai", 0) if r.get("kind") == "HU" else None,

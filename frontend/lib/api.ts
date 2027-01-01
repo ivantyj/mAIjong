@@ -290,6 +290,7 @@ export interface ReviewDecision extends MoveReview {
   /** the replay step the decision was made in; the move itself leads to step + 1 */
   step: number;
   turn: number;
+  adopted?: MoveReview;
 }
 
 export interface MoveReview {
@@ -464,6 +465,7 @@ export interface PlayerStats {
 }
 
 export interface HistoryHand {
+  adopted_count?: number;
   game_id: string;
   seat: number;
   round_wind: number;

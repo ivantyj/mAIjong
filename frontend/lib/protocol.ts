@@ -40,6 +40,7 @@ export interface TaiItem {
 }
 
 export interface HandResult {
+  adopted_count?: number;
   kind: "HU" | "DRAW";
   winner?: number;
   loser?: number | null;

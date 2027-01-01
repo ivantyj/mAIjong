@@ -1,6 +1,7 @@
 "use client";
 
 import { ChevronDown } from "lucide-react";
+import { AdoptedLink } from "@/components/Replay/AdoptedLink";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { Medal } from "@/components/Game/Medal";
@@ -34,6 +35,7 @@ function HandRow({ h }: { h: HistoryHand }) {
       <span className="max-sm:order-3">
         <span className={`font-bold ${tone}`}>{t(word)}</span>
         {h.tai !== null && <span className="tabular ml-2 text-sm text-mist">{t("{n} 台", { n: h.tai })}</span>}
+        {h.adopted_count ? <span className="ml-2"><AdoptedLink id={h.game_id} count={h.adopted_count} /></span> : null}
         {h.taken_over && <span className="ml-2 rounded-full bg-black/30 px-2 py-0.5 text-xs text-mist">{t("電腦代打，不計入戰績")}</span>}
       </span>
       <Score n={h.score_change} />
@@ -47,6 +49,7 @@ function HandRow({ h }: { h: HistoryHand }) {
 
 function MatchCard({ m, open }: { m: HistoryMatch; open: boolean }) {
   const t = useT();
+  const adopted = m.hands.reduce((sum, h) => sum + (h.adopted_count ?? 0), 0);
   const when = new Date(m.created_at.endsWith("Z") || /[+-]\d\d:\d\d$/.test(m.created_at) ? m.created_at : `${m.created_at}Z`);
   return (
     <details open={open} className="group rounded-2xl bg-black/20 px-3 sm:px-4">
@@ -57,6 +60,7 @@ function MatchCard({ m, open }: { m: HistoryMatch; open: boolean }) {
           <span className="block font-bold">
             {when.toLocaleString(dateLocale(), { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })}
             <span className="ml-2 text-sm font-normal whitespace-nowrap text-mist">{t("{n} 手", { n: m.hands.length })}</span>
+            {adopted > 0 && <span className="ml-2 whitespace-nowrap text-sm text-cyan">採納建議 {adopted} 次</span>}
           </span>
           <span className="block truncate text-sm text-mist">{t("對手：{names}", { names: m.opponents.map((n) => localName(n)).join(t("、")) })}</span>
         </span>

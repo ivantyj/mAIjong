@@ -73,7 +73,8 @@ def _save_hand(room: Room, g: GameState, hand_index: int, seats: list[Any],
             db.flush()
         game = save_hand(db, g, room_id=room.id, hand_index=hand_index, seats=seats,
                          decisions=decisions, actions=actions, is_public=room.config.public,
-                         scenario=room.scenario, duration_s=duration)
+                         scenario=room.scenario, duration_s=duration,
+                         adopted_reviews=room.adopted_reviews)
         # already off the event loop (asyncio.to_thread): re-run the hand right away
         verify_game(db, game)
 

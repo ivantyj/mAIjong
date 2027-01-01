@@ -55,6 +55,7 @@ def save_hand(
     seats: list[dict[str, Any]],
     decisions: dict[int, dict[str, Any]] | None = None,
     actions: list[list[int]] | None = None,
+    adopted_reviews: dict[str, dict[str, Any]] | None = None,
     is_public: bool = False,
     scenario: dict[str, int] | None = None,
     duration_s: float | None = None,
@@ -70,6 +71,7 @@ def save_hand(
         "game_id": s.game_id, "seed": s.seed, "dealer": s.dealer,
         "dealer_streak": s.dealer_streak, "round_wind": s.round_wind,
         "seats": seats, "result": s.result, "actions": actions or [],
+        **({"adopted_reviews": adopted_reviews} if adopted_reviews else {}),
         # practice hands start from a self-play position, not a fresh deal
         **({"scenario": dict(scenario)} if scenario else {}),
         "rules": s.rules.to_dict(),
@@ -87,7 +89,8 @@ def save_hand(
         dealer_streak=s.dealer_streak,
         seed=str(s.seed),
         seats=seats,
-        result=result_row(s, duration_s),
+        result={**result_row(s, duration_s),
+                **({"adopted_count": len(adopted_reviews)} if adopted_reviews else {})},
         replay_url=location,
         is_public=is_public,
     )

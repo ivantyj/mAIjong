@@ -1,6 +1,7 @@
 "use client";
 
 import { localTime } from "@/lib/localTime";
+import { AdoptedLink } from "@/components/Replay/AdoptedLink";
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { LineChart } from "@/components/Lab/LineChart";
@@ -424,6 +425,7 @@ export function ReplayExplorer() {
           return (
             <li key={r.id} className="flex flex-wrap items-baseline gap-x-4 py-2 text-sm">
               <Link href={`/replay/${r.id}`} className="underline">{t("看錄影")}</Link>
+              <AdoptedLink id={r.id} count={r.result.adopted_count} />
               <span>
                 {r.result.kind === "DRAW" ? t("流局") : t(r.result.self_draw ? "{name} 自摸 {tai} 台" : "{name} 胡牌 {tai} 台",
                   { name: names[r.result.winner!], tai })}

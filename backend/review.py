@@ -231,6 +231,8 @@ def review_hand(records: list[dict[str, Any]], seat: int) -> dict[str, Any]:
             if _automatic(logged, len(s.events), seat, encode_action(action)):
                 automatic += 1
             elif (d := judge_decision(s, seat, action)) is not None:
+                if adopted := meta.get("adopted_reviews", {}).get(str(step)):
+                    d["adopted"] = adopted
                 decisions.append({"step": step, "turn": s.n_discards[seat] + 1, **d})
         s, _ = apply_action(s, player, action)
     costly = sorted((d for d in decisions if d["verdict"] != "best"),

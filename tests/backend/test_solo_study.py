@@ -135,6 +135,25 @@ class SoloStudy(unittest.IsolatedAsyncioTestCase):
 
         self.assertFalse(r.adopted_reviews)
 
+    async def test_adopted_review_in_replay(self):
+        from backend.review import review_hand
+
+        r, step, worst, _ = await self.open_review()
+        review = r.snapshot()["reselect_review"]
+        await r.handle(0, {"type": "ACTION", "payload": review["suggested"]})
+        self.assertIsNone(r.reselect_review)
+        g = r.game
+        meta = dict(type="META", actions=r.actions, seed=g.seed, dealer=g.dealer,
+                    dealer_streak=g.dealer_streak, round_wind=g.round_wind,
+                    rules=g.rules.to_dict(), game_id=g.game_id, ruleset=g.ruleset,
+                    adopted_reviews=r.snapshot()["adopted_reviews"])
+        d = review_hand([meta], 0)["decisions"][-1]
+        self.assertEqual(d["step"], step)
+        self.assertEqual(d["adopted"]["chosen"], worst.to_dict())
+        self.assertEqual(d["chosen"], review["suggested"])
+        del meta["adopted_reviews"]
+        self.assertNotIn("adopted", review_hand([meta], 0)["decisions"][-1])
+
     async def test_reselect_without_adopting(self):
         r, _, worst, _ = await self.open_review()
         await r.handle(0, {"type": "ACTION", "payload": worst.to_dict()})
