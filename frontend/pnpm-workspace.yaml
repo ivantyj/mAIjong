@@ -1,0 +1,6 @@
+overrides:
+  postcss: 8.5.35
+  cross-spawn: 7.1.2
+  minimatch@10: 11.0.30
+  semver@6: 6.3.2
+  semver@7: 7.8.6
