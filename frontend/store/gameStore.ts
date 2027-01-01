@@ -3,6 +3,7 @@ import { withIncoming } from "@/lib/incoming";
 import { create } from "zustand";
 import type { Action, GameView, RoomInfo, ScenarioResult, ServerMessage, WinPayload } from "@/lib/protocol";
 import { localName, translate } from "@/lib/i18n";
+import { announce } from "@/lib/soundEngine";
 import { sfx } from "@/lib/sfx";
 import { seatView } from "@/lib/spectate";
 import { type ProgressEvent, useAccount } from "@/store/accountStore";
@@ -156,6 +157,7 @@ function effectFor(ev: Record<string, unknown>, get: () => GameState,
   set: (s: Partial<GameState>) => void) {
   const kind = String(ev.type);
   const seat = ev.player as number | null;
+  announce(kind, typeof ev.tile === "number" ? ev.tile : undefined);
   if (kind === "DISCARD") sfx.discard();
   else if (kind === "DRAW" && seat === get().seat) sfx.draw();
   else if (kind === "TING") { sfx.discard(); sfx.ting(); }
@@ -301,6 +303,7 @@ export const useGame = create<GameState>((set, get) => ({
       }
       case "WIN_DECLARED":
         if (p.game_id && p.game_id === get().resultOf) break;  // already shown, maybe dismissed
+        announce(p.self_draw ? "SELF_DRAW" : "HU");
         set({ hintOpen: false, hint: null, resultOf: (p.game_id as string | undefined) ?? null, win: p as unknown as WinPayload,
           legal: [], deadline: null, waits: {} });
         break;

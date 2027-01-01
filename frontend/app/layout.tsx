@@ -1,3 +1,4 @@
+import { SoundOptions } from "@/components/Game/SoundToggle";
 import type { Metadata, Viewport } from "next";
 import { AccountLoader } from "@/components/Account/AccountLoader";
 import { LevelUpShow } from "@/components/Game/LevelUpShow";
@@ -30,7 +31,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
     <html lang="zh-Hant-TW">
       <body className="min-h-dvh antialiased">
         {children}
-        <ServiceWorker />
+        <SoundOptions /><ServiceWorker />
         <LocaleSync />
         <AccountLoader />
         <SentryInit />

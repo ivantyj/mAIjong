@@ -2,53 +2,9 @@
  * Synthesised sound effects (Web Audio, no asset files). Every interaction gets a short,
  * tactile cue; big moments (calls, wins, level-ups) get louder, longer ones.
  */
-import { create } from "zustand";
+import { effectsBus } from "./soundEngine";
 
-const MUTE_KEY = "maijong.muted";
-
-interface SoundState {
-  muted: boolean;
-  setMuted: (m: boolean) => void;
-  load: () => void;
-}
-
-export const useSound = create<SoundState>((set) => ({
-  muted: false,
-  setMuted: (muted) => {
-    try {
-      localStorage.setItem(MUTE_KEY, muted ? "1" : "0");
-    } catch {
-      /* private mode */
-    }
-    set({ muted });
-  },
-  load: () => {
-    try {
-      set({ muted: localStorage.getItem(MUTE_KEY) === "1" });
-    } catch {
-      /* ignore */
-    }
-  },
-}));
-
-let ctx: AudioContext | null = null;
 let noiseBuf: AudioBuffer | null = null;
-
-function audio(): AudioContext | null {
-  if (typeof window === "undefined" || useSound.getState().muted) return null;
-  // browsers refuse to start audio before the first click or key press on the page (and
-  // warn about it); stay silent until then instead of creating a blocked context
-  const activation = (navigator as Navigator & { userActivation?: { hasBeenActive: boolean } })
-    .userActivation;
-  if (activation && !activation.hasBeenActive && !ctx) return null;
-  try {
-    ctx ??= new AudioContext();
-    if (ctx.state === "suspended") void ctx.resume();
-    return ctx;
-  } catch {
-    return null;
-  }
-}
 
 function noise(ac: AudioContext): AudioBuffer {
   if (!noiseBuf) {
@@ -62,8 +18,9 @@ function noise(ac: AudioContext): AudioBuffer {
 function tone(freq: number, dur: number, opts: {
   type?: OscillatorType; gain?: number; at?: number; slide?: number;
 } = {}) {
-  const ac = audio();
-  if (!ac) return;
+  const bus = effectsBus();
+  if (!bus) return;
+  const { ac, output } = bus;
   const t = ac.currentTime + (opts.at ?? 0);
   const osc = ac.createOscillator();
   const g = ac.createGain();
@@ -73,15 +30,16 @@ function tone(freq: number, dur: number, opts: {
   g.gain.setValueAtTime(0.0001, t);
   g.gain.exponentialRampToValueAtTime(opts.gain ?? 0.2, t + 0.008);
   g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-  osc.connect(g).connect(ac.destination);
+  osc.connect(g).connect(output);
   osc.start(t);
   osc.stop(t + dur + 0.02);
 }
 
 /** Short filtered noise burst: the "clack" of a tile. */
 function clack(freq: number, dur: number, gain: number, at = 0) {
-  const ac = audio();
-  if (!ac) return;
+  const bus = effectsBus();
+  if (!bus) return;
+  const { ac, output } = bus;
   const t = ac.currentTime + at;
   const src = ac.createBufferSource();
   src.buffer = noise(ac);
@@ -92,7 +50,7 @@ function clack(freq: number, dur: number, gain: number, at = 0) {
   const g = ac.createGain();
   g.gain.setValueAtTime(gain, t);
   g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-  src.connect(bp).connect(g).connect(ac.destination);
+  src.connect(bp).connect(g).connect(output);
   src.start(t);
   src.stop(t + dur + 0.02);
 }
