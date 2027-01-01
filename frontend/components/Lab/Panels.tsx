@@ -1,5 +1,6 @@
 "use client";
 
+import { localTime } from "@/lib/localTime";
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { LineChart } from "@/components/Lab/LineChart";
@@ -311,7 +312,7 @@ export function TrainingPanel() {
             <li key={j.id}>
               <button onClick={() => setSelected({ type: "job", id: j.id })}
                 className={`flex w-full justify-between py-2 text-left ${isSel("job", j.id) ? "text-ivory" : "text-mist"}`}>
-                <span>{j.kind.replace("TRAIN_", "")}・{new Date(j.created_at).toLocaleString(dateLocale(locale))}</span>
+                <span>{j.kind.replace("TRAIN_", "")}・{localTime(j.created_at, dateLocale(locale))}</span>
                 <span>{j.status}</span>
               </button>
             </li>
@@ -430,7 +431,7 @@ export function ReplayExplorer() {
               <span className="text-mist">
                 {(r.result.tai_breakdown ?? []).map((x) => taiName(x.id, x.name, locale)).join(t("、"))}
               </span>
-              <span className="ml-auto text-mist">{new Date(r.created_at).toLocaleString(dateLocale(locale))}</span>
+              <span className="ml-auto text-mist">{localTime(r.created_at, dateLocale(locale))}</span>
             </li>
           );
         })}
