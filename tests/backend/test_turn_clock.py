@@ -6,7 +6,7 @@ import asyncio
 import time
 
 from backend.ws.hub import Room, RoomConfig, RoomManager
-from engine.actions import ActionType
+from engine.actions import Action, ActionType
 from engine.game import Phase, acting_players, get_legal_actions
 from tests.backend.test_result_resync import Sock
 
@@ -81,7 +81,7 @@ def test_only_someone_who_has_to_act_can_extend():
     asyncio.run(run())
 
 
-def test_everyone_on_the_same_clock_hears_of_the_extension():
+def test_only_the_priority_responder_can_extend():
     async def run() -> None:
         for seed in range(40):  # some deals never have two people answer one discard
             room, socks = await table([None] * 4)
@@ -91,12 +91,15 @@ def test_everyone_on_the_same_clock_hears_of_the_extension():
                 break
             except AssertionError:
                 await room.close()
-        a, b = acting_players(room.game)[:2]
+        a, = room._actors(room.game)
+        b = next(p for p in acting_players(room.game) if p != a)
         seen = len(requests(socks[b]))
         await room.handle(a, {"type": "EXTEND_TIME"})
+        assert len(requests(socks[b])) == seen
+        assert requests(socks[a])[-1]["remaining"] > 40
+        await room._apply(a, Action(ActionType.PASS))
         assert len(requests(socks[b])) == seen + 1
-        assert requests(socks[b])[-1]["remaining"] > 40
-        assert requests(socks[b])[-1]["deadline"] == requests(socks[a])[-1]["deadline"]
+        assert 29 < requests(socks[b])[-1]["remaining"] <= 30
         await room.close()
 
     asyncio.run(run())

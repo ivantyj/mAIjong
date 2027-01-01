@@ -32,12 +32,11 @@ from backend.ws.store import NullStore, RoomStore
 from backend.ws.view import (
     discard_waits,
     draw_summary,
-    legal_actions_payload,
     masked_state,
     match_history,
     visible_event,
 )
-from engine.actions import Action, ActionType, decode_action, encode_action
+from engine.actions import CHI_ACTIONS, Action, ActionType, decode_action, encode_action
 from engine.game import (
     RULESET,
     GameState,
@@ -549,13 +548,13 @@ class Room:
         """15 more seconds, once per match, for a player who has to act now."""
         g, st = self.game, self.seats[seat]
         if (g is None or st is None or st.bot_controlled or st.extension_used
-                or self.deadline is None or seat not in acting_players(g)):
+                or self.deadline is None or seat not in self._actors(g)):
             return
         st.extension_used = True
         self.deadline += 15
         # only the clock restarts: bots due to move keep the moves already scheduled
         self._spawn(self._timeout(self.version, self.deadline))
-        for p in acting_players(g):  # several players may be answering on the same clock
+        for p in self._actors(g):  # several players may be answering on the same clock
             other = self.seats[p]
             if other is not None and not other.bot_controlled:
                 await self._send_seat(p, "ACTION_REQUEST", self._request(p))
@@ -595,8 +594,12 @@ class Room:
         except (KeyError, ValueError) as e:
             await self._error(seat, "INVALID_ACTION", str(e))
             return
-        if seat not in acting_players(self.game):
+        if seat not in self._actors(self.game):
             # duplicate or late action: ignore and resend the current request
+            await self._sync_one(seat, None)
+            return
+        if (action in get_legal_actions(self.game, seat)
+                and action not in self._available_actions(self.game, seat)):
             await self._sync_one(seat, None)
             return
         verdict = None
@@ -621,10 +624,11 @@ class Room:
         coach: list[dict[str, Any]] | None = None
         if self.config.tutor and action.type in (ActionType.DISCARD, ActionType.TING):
             coach = [c.to_dict() for c in score_all_discards(self.game, seat)]
-        before = set(acting_players(self.game))
+        before = set(self._actors(self.game))
         self.game, events = apply_action(self.game, seat, action)
         self.actions.append([seat, encode_action(action)])
-        if not set(acting_players(self.game)) <= before:
+        self._settle_bot_claims(events)
+        if not set(self._actors(self.game)) <= before:
             self.deadline = None  # someone new must act: restart the clock
         if coach is not None and action.tile is not None:
             st = self.seats[seat]
@@ -643,6 +647,60 @@ class Room:
             self.decisions[seq] = decision
         self.version += 1
         await self._after_change(events)
+
+    @staticmethod
+    def _available_actions(g: GameState, seat: int) -> list[Action]:
+        legal = get_legal_actions(g, seat)
+        if g.phase is not Phase.RESPONSE:
+            return legal
+        assert g.last_discard is not None
+        source = g.last_discard[0]
+        for other, reply in g.responses.items():
+            if reply.type is ActionType.HU:
+                nearer = (seat - source) % 4 < (other - source) % 4
+                legal = [a for a in legal if a.type is ActionType.PASS
+                         or (nearer and a.type is ActionType.HU)]
+            elif reply.type in (ActionType.PON, ActionType.KONG):
+                legal = [a for a in legal if a.type not in CHI_ACTIONS]
+        return legal
+
+    def _actors(self, g: GameState) -> list[int]:
+        pending = acting_players(g)
+        if g.phase is not Phase.RESPONSE or len(pending) < 2:
+            return pending
+        assert g.last_discard is not None
+
+        def priority(p: int) -> tuple[int, int]:
+            kinds = {a.type for a in self._available_actions(g, p)}
+            if ActionType.HU in kinds:
+                return (0, (p - g.last_discard[0]) % 4)
+            return (1 if kinds & {ActionType.PON, ActionType.KONG} else 2, 0)
+
+        return [min(pending, key=priority)]
+
+    def _settle_bot_claims(self, events: list[dict[str, Any]]) -> None:
+        """Resolve bots and skip blocked claims before prompting a human."""
+        g = self.game
+        if g is None or g.phase is not Phase.RESPONSE:
+            return
+        actors = acting_players(g)
+        people = [p for p in actors if (st := self.seats[p]) and not st.is_bot]
+        bots = [p for p in actors if p not in people]
+        # Keep each response in the action log so replay uses the same engine path.
+        for p in bots + people:
+            legal = self._available_actions(g, p)
+            if len(legal) == 1:
+                action, decision = legal[0], None
+            elif p in people or not people:
+                continue
+            else:
+                action, decision = self._choose_auto(g, p, legal, False)
+            if decision is not None:
+                self.decisions[len(g.events)] = decision
+            g, extra = apply_action(g, p, action)
+            self.game = g
+            self.actions.append([p, encode_action(action)])
+            events.extend(extra)
 
     async def _after_change(self, events: list[dict[str, Any]]) -> None:
         g = self.game
@@ -668,20 +726,23 @@ class Room:
         await self._publish_view()
         self._persist()
         self._arm_deadline()  # before the requests go out, so they carry the deadline
-        for seat in acting_players(g):
+        for seat in self._actors(g):
             st = self.seats[seat]
             if st is not None and not st.bot_controlled:
                 await self._send_seat(seat, "ACTION_REQUEST", self._request(seat))
         self._schedule_actors()
 
     def _view(self, g: GameState, seat: int | None) -> dict[str, Any]:
-        return {**masked_state(g, seat), "hand_no": self.hand_no}
+        view = masked_state(g, seat)
+        if g.phase is Phase.RESPONSE:
+            view["acting"] = [p for p in view["acting"] if p in self._actors(g)]
+        return {**view, "hand_no": self.hand_no}
 
     def _request(self, seat: int) -> dict[str, Any]:
         assert self.game is not None
         return {
             "player": seat,
-            "legal_actions": legal_actions_payload(self.game, seat),
+            "legal_actions": [a.to_dict() for a in self._available_actions(self.game, seat)],
             "deadline": self.deadline,
             # what clients count down from: their clock may be off by minutes
             "remaining": (None if self.deadline is None
@@ -695,7 +756,7 @@ class Room:
         g = self.game
         if g is None or g.phase is Phase.ENDED:
             return False
-        for seat in acting_players(g):
+        for seat in self._actors(g):
             st = self.seats[seat]
             if st is None or st.bot_controlled:
                 continue
@@ -713,7 +774,7 @@ class Room:
             return
         version = self.version
         human_waiting = False
-        for seat in acting_players(g):
+        for seat in self._actors(g):
             st = self.seats[seat]
             assert st is not None
             legal = get_legal_actions(g, seat)
@@ -740,11 +801,15 @@ class Room:
 
     async def _auto_move_locked(self, seat: int, timeout: bool) -> None:
         g = self.game
-        if g is None or seat not in acting_players(g):
+        if g is None or seat not in self._actors(g):
             return
+        action, decision = self._choose_auto(g, seat, self._available_actions(g, seat), timeout)
+        await self._apply(seat, action, decision)
+
+    def _choose_auto(self, g: GameState, seat: int, legal: list[Action],
+                     timeout: bool) -> tuple[Action, dict[str, Any] | None]:
         st = self.seats[seat]
         assert st is not None
-        legal = get_legal_actions(g, seat)
         agent: Agent = st.agent if (st.agent and st.bot_controlled) else RuleAgent(0.0)
         try:
             action = agent.act(g, seat, legal)
@@ -757,7 +822,7 @@ class Room:
             decision = {"agent": agent.name, "timeout": timeout,
                         "scores": {_aid(a): round(v, 3) for a, v in scores.items()},
                         "chosen": _aid(action)}
-        await self._apply(seat, action, decision)
+        return action, decision
 
     async def _timeout(self, version: int, deadline: float) -> None:
         await asyncio.sleep(max(0.0, deadline - time.time()))
@@ -765,7 +830,7 @@ class Room:
             g = self.game
             if g is None or self.version != version or self.deadline != deadline:
                 return
-            pending = [p for p in acting_players(g)
+            pending = [p for p in self._actors(g)
                        if (st := self.seats[p]) is not None and not st.bot_controlled]
             for seat in pending:
                 await self._error(seat, "TIMEOUT", "時間到，已替你自動行動")
@@ -1017,7 +1082,7 @@ class Room:
             await self._send(t, "ROOM_STATE", self.public())
             if self.game is not None:
                 await self._send(t, "STATE_UPDATE", self._view(self.game, seat))
-                if seat is not None and seat in acting_players(self.game):
+                if seat is not None and seat in self._actors(self.game):
                     await self._send(t, "ACTION_REQUEST", self._request(seat))
             await self._send_hand_end(t)
             if seat is not None and self.rematch is not None:
