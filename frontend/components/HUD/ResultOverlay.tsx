@@ -398,7 +398,10 @@ export function ResultOverlay({ names }: { names: string[] }) {
         )}
         </div>
         {gameEnd ? !scenario && (
-          <MatchEndActions names={names} />
+          <>
+            {gameId && replayReady && <a className="py-1 text-center font-bold text-cyan underline" target="_blank" rel="noreferrer" href={`/replay/${gameId}`}>看最後一手錄影</a>}
+            <MatchEndActions names={names} />
+          </>
         ) : (
           <div className="flex flex-wrap items-center justify-between gap-3 border-t border-white/10 px-6 py-4 text-sm text-mist sm:px-8 short:py-2">
             <NextHandBar />
