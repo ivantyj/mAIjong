@@ -26,11 +26,8 @@ from backend.observability import init_sentry, redact_tokens_in_server_logs
 from backend.persistence import save_hand
 from backend.replay_check import verify_game
 from backend.routers import (
-    agents,
     auth,
-    competition,
     games,
-    lab,
     practice,
     profile,
     rooms,
@@ -136,7 +133,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     restored = await app.state.rooms.restore()
     if restored:
         logging.getLogger("maijong").info("restored %d rooms from Redis", restored)
-    interval = float(os.environ.get("ARENA_INTERVAL", "0"))
+    interval = 0.0
     in_process = interval > 0 and not os.environ.get("CELERY_BROKER_URL")
     arena = asyncio.create_task(_arena_loop(interval)) if in_process else None
     sweeper = asyncio.create_task(app.state.rooms.sweep_forever())
@@ -168,9 +165,9 @@ def create_app() -> FastAPI:
     app.include_router(rooms.router, prefix=API_PREFIX)
     app.include_router(tutor.router, prefix=API_PREFIX)
     app.include_router(games.router, prefix=API_PREFIX)
-    app.include_router(lab.router, prefix=API_PREFIX)
-    app.include_router(agents.router, prefix=API_PREFIX)
-    app.include_router(competition.router, prefix=API_PREFIX)
+    # Local practice: expose only the read-only replay explorer.
+    from backend.routers.lab import replays
+    app.get(f"{API_PREFIX}/lab/replays")(replays)
     app.include_router(practice.router, prefix=API_PREFIX)
     app.include_router(profile.router, prefix=API_PREFIX)
     app.include_router(game_ws.router)

@@ -42,6 +42,7 @@ class RemoteAgent:
     """Talks to `python -m maijong_sdk.sandbox <dir>` over stdin/stdout."""
 
     def __init__(self, directory: Path, limit: float = DECISION_LIMIT) -> None:
+        raise RuntimeError("External agents disabled for local practice")
         self.limit = limit
         self.decision_times: list[float] = []
         use_docker = os.environ.get("MAIJONG_SANDBOX") == "docker" and shutil.which("docker")
