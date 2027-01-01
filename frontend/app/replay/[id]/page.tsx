@@ -1,12 +1,13 @@
 "use client";
 
+import { readySteps } from "@/lib/replayReady";
 import { withIncoming } from "@/lib/incoming";
 import { TableFelt, TableHud, useTableLayout } from "@/components/Board/TableOverlay";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { Check, Download, PanelRight, Share2 } from "lucide-react";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { type Annotation, ApiError, apiUrl, authToken, games, type GameSummary, type HandReview, type ReplayFrame } from "@/lib/api";
 import { actionLabel, describeAction } from "@/lib/actions";
 import { localName, taiName, useT } from "@/lib/i18n";
@@ -83,13 +84,15 @@ export default function ReplayPage() {
     window.history.replaceState(null, "", review ? "#review" : window.location.pathname);
   };
 
+  const readyDialog = useRef<HTMLDialogElement>(null);
+  const ready = useMemo(() => readySteps(frames ?? []), [frames]);
   const last = frames ? frames.length - 1 : 0;
   const step = useCallback((d: number) => setI((x) => Math.max(0, Math.min(last, x + d))), [last]);
 
   useReleasePointerFocus();
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (typing(e.target)) return;
+      if (readyDialog.current?.open || typing(e.target)) return;
       if (e.key === "ArrowRight") step(1);
       if (e.key === "ArrowLeft") step(-1);
       if (e.key === " " && !pressable(e.target)) { e.preventDefault(); setPlaying((p) => !p); }
@@ -156,6 +159,27 @@ export default function ReplayPage() {
           </label>
         </div>
         <div className="ml-auto flex shrink-0 gap-2">
+          <button className={headerButton + " text-gold font-bold"} onClick={() => {
+            setPlaying(false);
+            readyDialog.current?.showModal();
+          }}>跳到聽牌</button>
+          <dialog ref={readyDialog} aria-label="跳到聽牌" className="m-auto w-[min(92vw,420px)] max-h-[85dvh] overflow-auto rounded-2xl border border-felt-line bg-[#151b37] p-4 text-ivory backdrop:bg-black/60">
+            <div className="flex items-center justify-between">
+              <h2 className="text-lg font-bold">跳到聽牌</h2>
+              <button className={headerButton} onClick={() => readyDialog.current?.close()}>關閉</button>
+            </div>
+            <p className="my-2 text-sm text-mist">包含未宣告的聽牌。跳轉後會暫停，保留目前視角和手牌顯示設定。</p>
+            {ready.map((steps, k) => <div key={k} className="border-t border-felt-line py-3">
+              <div className="mb-2 font-bold">{windName(frame.view.players[k].seat_wind)}家 · {names[k]}</div>
+              <div className="flex flex-wrap gap-2">
+                {!steps.length && <span className="text-mist">未聽牌</span>}
+                {steps.map(({index,label}) => <button key={index} className="min-h-10 rounded-lg bg-gold/15 px-3 font-bold text-gold"
+                  onClick={() => { setPlaying(false); setI(index); readyDialog.current?.close(); }}>
+                  {label} · 第 {index} 步
+                </button>)}
+              </div>
+            </div>)}
+          </dialog>
           <button onClick={async () => {
             setActionError(null);
             try {
