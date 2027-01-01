@@ -58,7 +58,7 @@ async def _refuse(ws: WebSocket, code: int, reason: str | None = None) -> None:
 
 @router.websocket("/ws/game/{room_id}")
 async def game_socket(ws: WebSocket, room_id: str, token: str | None = None,
-                      batch: int = 0) -> None:
+                      batch: int = 0, speech: int = 0) -> None:
     origin = ws.headers.get("origin")
     if not origin or origin not in ("http://127.0.0.1:3000", os.getenv("MOBILE_ORIGIN")):
         await ws.close(code=1008)
@@ -93,6 +93,8 @@ async def game_socket(ws: WebSocket, room_id: str, token: str | None = None,
     await ws.accept()
     METRICS.ws_connected()
     sock: Any = BatchingSocket(ws) if batch else ws
+    if batch:
+        sock.speech_sync = speech == 1
     # refused: the holder of this token left the seat, or the table cannot be watched
     if not await room.connect(seat, sock, nonce):
         METRICS.ws_disconnected()

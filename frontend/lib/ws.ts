@@ -1,5 +1,6 @@
 import { useGame } from "@/store/gameStore";
 import type { ServerMessage } from "./protocol";
+import { speechFinished } from "./soundEngine";
 import { wsUrl } from "./api";
 
 /** WebSocket with automatic reconnection and keep-alive pings. */
@@ -17,7 +18,7 @@ export class GameSocket {
     const store = useGame.getState();
     store.setStatus(this.retries ? "reconnecting" : "connecting");
     // batch=1: the server packs each burst of messages into one BATCH frame (SPEC P11-7)
-    const q = this.token ? `?token=${encodeURIComponent(this.token)}&batch=1` : "?batch=1";
+    const q = this.token ? `?token=${encodeURIComponent(this.token)}&batch=1&speech=1` : "?batch=1";
     const ws = new WebSocket(`${wsUrl()}/ws/game/${this.roomId}${q}`);
     this.ws = ws;
     ws.onopen = () => {
@@ -36,7 +37,16 @@ export class GameSocket {
         return; // ignore malformed frame
       }
       const handle = useGame.getState().handle;
-      for (const msg of unpackFrame(frame)) handle(msg);
+      for (const msg of unpackFrame(frame)) {
+        handle(msg);
+        const id = msg.payload?.speech_id;
+        if (msg.type === "PLAYER_ACTION" && typeof id === "string") {
+          void speechFinished().then(() => {
+            if (!this.closed && this.ws === ws && ws.readyState === WebSocket.OPEN)
+              this.send({ type: "SPEECH_DONE", payload: { id } });
+          });
+        }
+      }
     };
     ws.onclose = (e) => {
       if (this.ping) clearInterval(this.ping);

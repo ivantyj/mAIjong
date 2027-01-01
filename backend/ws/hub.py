@@ -143,6 +143,7 @@ class Room:
         self.match: MatchState | None = None
         self.game: GameState | None = None
         self.version = 0
+        self.speech_wait: tuple[str, asyncio.Event, float] | None = None
         self.before_result: dict[str, Any] | None = None
         self.reselect_review: dict[str, Any] | None = None
         self.adopted_reviews: dict[str, dict[str, Any]] = {}
@@ -574,7 +575,11 @@ class Room:
                                                    "room": self.public()})
             return
         async with self.lock:
-            if kind == "STUDY":
+            if kind == "SPEECH_DONE":
+                wait = self.speech_wait
+                if wait and seat == self._solo() and payload.get("id") == wait[0]:
+                    wait[1].set()
+            elif kind == "STUDY":
                 await self._study(seat, payload)
             elif self.paused and kind in ("ACTION", "EXTEND_TIME"):
                 return
@@ -788,13 +793,22 @@ class Room:
     async def _after_change(self, events: list[dict[str, Any]]) -> None:
         g = self.game
         assert g is not None
+        # A discard and a claim can arrive together. Only the last spoken
+        # event needs an acknowledgement, covering all earlier queued clips.
+        last_call = next((e for e in reversed(events)
+                          if e["type"] in {"DISCARD", "TING", "CHI", "PON", "KONG"}), None)
+        solo = self._solo()
         for target, seat in self._audience():
             for ev in events:
                 vis = visible_event(ev, seat)
                 if vis is not None and ev["type"] != "HU":
-                    await self._send(target, "PLAYER_ACTION", {
-                        "player": ev.get("player"), "event": vis,
-                    })
+                    payload = {"player": ev.get("player"), "event": vis}
+                    if (ev is last_call and solo is not None and seat == solo
+                            and g.phase is not Phase.ENDED and getattr(target, "speech_sync", False)):
+                        token = secrets.token_hex(8)
+                        self.speech_wait = (token, asyncio.Event(), time.monotonic() + 3)
+                        payload["speech_id"] = token
+                    await self._send(target, "PLAYER_ACTION", payload)
         if self._shared:
             for ev in events:
                 vis = visible_event(ev, None)
@@ -884,8 +898,14 @@ class Room:
             self.deadline = None
 
     async def _auto_move(self, seat: int, version: int, delay: float, timeout: bool) -> None:
+        wait = self.speech_wait
         if delay:
             await asyncio.sleep(delay)
+        # Never hold the room lock while waiting for a client. The deadline
+        # starts at broadcast, so a missing reply only costs one bounded wait.
+        if wait and version == self.version and not wait[1].is_set():
+            with contextlib.suppress(asyncio.TimeoutError):
+                await asyncio.wait_for(wait[1].wait(), wait[2] - time.monotonic())
         async with self.lock:
             if self.game is None or self.version != version:
                 return

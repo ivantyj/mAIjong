@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { type AutoFlags, autoDecision } from "@/lib/autoPlay";
+import { speechFinished } from "@/lib/soundEngine";
 import { useT } from "@/lib/i18n";
 import type { TableLayout } from "@/lib/tableLayout";
 import { useAssist } from "@/store/assistStore";
@@ -45,11 +46,17 @@ function AutoSwitches({ g }: { g: TableLayout }) {
     if (stopDiscard) setAuto("discard", false);
     if (!action) return;
     setPending(true);
-    const id = setTimeout(() => {
+    let cancelled = false;
+    const id = setTimeout(async () => {
+      if (action.action_type === "DISCARD") {
+        await Promise.race([speechFinished(), new Promise(resolve => setTimeout(resolve, 2600))]);
+      }
+      if (cancelled) return;
       const st = useGame.getState();
       if (st.legal === legal) st.act(action, true);  // still the same request
     }, DELAY_MS);
     return () => {
+      cancelled = true;
       clearTimeout(id);
       setPending(false);
     };

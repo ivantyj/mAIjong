@@ -29,6 +29,50 @@ class SoloStudy(unittest.IsolatedAsyncioTestCase):
         await r.handle(0, {"type": "STUDY", "payload": {
             "command": cmd, "game_id": game_id or r.game.game_id}})
 
+    async def test_speech_paces_automatic_moves(self):
+        r = await self.table()
+        sock = r.seats[0].sockets[0]
+        sock.speech_sync = True
+        r.seats[0].taken_over = True
+        r._schedule_actors()
+        for _ in range(100):
+            if r.speech_wait:
+                break
+            await asyncio.sleep(.01)
+        token, event, _ = r.speech_wait
+        self.assertTrue(any(m["payload"].get("speech_id") == token for m in sock.messages))
+        version = r.version
+        for seat, value in [(1, token), (0, "stale")]:
+            await r.handle(seat, {"type": "SPEECH_DONE", "payload": {"id": value}})
+        await asyncio.sleep(.06)
+        self.assertFalse(event.is_set())
+        self.assertEqual(r.version, version)
+        await r.handle(0, {"type": "SPEECH_DONE", "payload": {"id": token}})
+        await asyncio.sleep(.08)
+        self.assertGreater(r.version, version)
+
+    async def test_ting_forced_discard_waits_for_speech_or_timeout(self):
+        for ack in (True, False):
+            r = await self.table()
+            for _ in range(200):
+                if r.game.turn == 0 and r.game.phase.name == "DISCARD":
+                    break
+                if 0 in r._actors(r.game):
+                    await r.handle(0, {"type": "ACTION", "payload": {"action_type": "PASS"}})
+                await asyncio.sleep(.01)
+            self.assertIsNotNone(r.game.last_draw)
+            r.game.declared_ting[0] = True
+            r.speech_wait = ("previous", asyncio.Event(), time.monotonic() + (3 if ack else .1))
+            before = len(r.actions)
+            r._schedule_actors()
+            await asyncio.sleep(.03)
+            self.assertEqual(len(r.actions), before)
+            if ack:
+                await r.handle(0, {"type": "SPEECH_DONE", "payload": {"id": "previous"}})
+            await asyncio.sleep(.12)
+            self.assertGreater(len(r.actions), before)
+            self.assertEqual(r.actions[before][0], 0)
+
     async def test_pause_reveal_and_resume(self):
         r = await self.table()
         await self.command(r, "pause")
