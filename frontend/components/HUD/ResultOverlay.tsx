@@ -6,6 +6,7 @@ import { Avatar } from "@/components/Game/Avatar";
 import { CoinIcon } from "@/components/Game/CoinCounter";
 import { GameButton } from "@/components/Game/GameButton";
 import { ProgressBar } from "@/components/Game/ProgressBar";
+import { tileName } from "@/lib/tiles";
 import { TileImage } from "@/components/Hand/TileImage";
 import { WIN_EFFECTS } from "@/lib/cosmetics";
 import { splitLevel, taiName, useT } from "@/lib/i18n";
@@ -77,13 +78,14 @@ function RevealHand({ hand, winTile, melds }: {
   return (
     // wraps rather than scrolls: a scroll box would cut off the ring around the winning tile
     <div data-win-hand className="mt-5 flex flex-wrap justify-center gap-x-[2px] gap-y-2 short:mt-3">
-      {hand.map((tile, i) => (
+      {hand.filter((_, i) => i !== winIdx).map((tile, i) => (
         <span key={i} className={i < shown ? "animate-flip-in" : ""}>
-          <TileImage id={i < shown ? tile : null} width={30}
-            className={i === winIdx && shown >= hand.length
-              ? "rounded-md shadow-[0_0_14px_rgb(255_204_61/0.95)] ring-4 ring-gold" : ""} />
+          <TileImage id={i < shown ? tile : null} width={30} />
         </span>
       ))}
+      {winIdx >= 0 && <span className="ml-3 self-center rounded-md ring-2 ring-gold">
+        <TileImage id={winTile} width={32} />
+      </span>}
       {melds.map((m, i) => (
         <span key={i} className="ml-2 flex gap-[1px]">
           {displayTiles(m).map((tile, j) => <TileImage key={j} id={tile} width={26} />)}
@@ -315,12 +317,18 @@ export function ResultOverlay({ names }: { names: string[] }) {
         {win && (
           <>
             <div className="text-center">
+              <div className="flex items-center justify-center gap-4">
               <h2 className="inline-block animate-stamp font-display text-6xl font-black short:text-4xl"
                 style={{ background: iWon ? "linear-gradient(180deg,#fff3b0,#ffcc3d 55%,#ff9f1c)" : "linear-gradient(180deg,#ffd0dc,#ff4d6a)",
                   WebkitBackgroundClip: "text", backgroundClip: "text", color: "transparent",
                   filter: "drop-shadow(0 5px 0 rgb(0 0 0 / 0.35))" }}>
                 {win.flower_win ? t("花牌胡") : win.self_draw ? t("自摸！") : t("胡！")}
               </h2>
+              {win.win_tile != null && <div className="flex items-center gap-3 rounded-xl border border-gold/70 bg-black/35 px-3 py-2 text-2xl font-black text-gold">
+                <TileImage id={win.win_tile} width={48} />
+                {tileName(win.win_tile)}
+              </div>}
+              </div>
               <p className="mt-2 flex items-center justify-center gap-2 text-lg font-bold">
                 <Avatar name={names[win.winner] ?? ""} size={28} />
                 {t(win.flower_win ? "{who} 花牌胡" : win.self_draw ? "{who} 自摸" : "{who} 胡牌", { who: names[win.winner] })}

@@ -1,3 +1,4 @@
+import { withIncoming } from "@/lib/incoming";
 import { create } from "zustand";
 import type { Action, GameView, RoomInfo, ScenarioResult, ServerMessage, WinPayload } from "@/lib/protocol";
 import { localName, translate } from "@/lib/i18n";
@@ -258,7 +259,7 @@ export const useGame = create<GameState>((set, get) => ({
         set({ selected: null });
         break;
       case "STATE_UPDATE": {
-        const sent = p as unknown as GameView;
+        const sent = withIncoming(p as unknown as GameView, get().view);
         const view = sent.you === null ? seatView(sent, get().watchSeat) : sent;
         const room = get().room;
         if (room && room.status === "WAITING") set({ room: { ...room, status: "IN_GAME" } });

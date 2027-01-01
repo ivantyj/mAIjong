@@ -1,5 +1,6 @@
 "use client";
 
+import { withIncoming } from "@/lib/incoming";
 import { TableFelt, TableHud, useTableLayout } from "@/components/Board/TableOverlay";
 import dynamic from "next/dynamic";
 import Link from "next/link";
@@ -109,13 +110,14 @@ export default function ReplayPage() {
   const frame = frames?.[i];
   const fixed = useMemo(() => {
     if (!frame) return undefined;
+    const current = withIncoming(frame.view, frames?.[i - 1]?.view);
     const view = {
-      ...frame.view,
+      ...current,
       you: seat,
-      players: frame.view.players.map((p) => (showAll || p.seat === seat ? p : { ...p, hand: null })),
+      players: current.players.map((p) => (showAll || p.seat === seat ? p : { ...p, hand: null, incoming: p.incoming?.kind === "DRAW" ? null : p.incoming })),
     };
     return { view, names };
-  }, [frame, seat, showAll, names]);
+  }, [frame, frames, i, seat, showAll, names]);
 
   if (error) {
     return <MissingState title={t(error)} message={t("錄影可能已經過期，或連結打錯了。")} linkLabel={t("回大廳")} />;

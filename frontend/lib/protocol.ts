@@ -17,6 +17,7 @@ export interface MeldView {
 }
 
 export interface PlayerView {
+  incoming?: { kind: "DRAW" | "CHI" | "PON" | "HU" | "SELF_DRAW"; tile: number } | null;
   seat: number;
   seat_wind: number;
   hand: number[] | null;

@@ -31,7 +31,15 @@ def masked_state(s: GameState, seat: int | None, reveal_all: bool = False) -> di
                 "from_player": m.from_player,
             })
         reveal = own or reveal_all or s.phase is Phase.ENDED
+        incoming = None
+        if p == s.turn and s.phase is Phase.DISCARD:
+            if s.after_call:
+                kind, tile = s.after_call
+                incoming = {"kind": "PON" if kind == "PON" else "CHI", "tile": tile}
+            elif reveal and s.last_draw is not None:
+                incoming = {"kind": "DRAW", "tile": s.last_draw}
         players.append({
+            "incoming": incoming,
             "seat": p,
             "seat_wind": s.seat_wind(p),
             "hand": list(s.hands[p]) if reveal else None,

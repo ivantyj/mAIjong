@@ -99,3 +99,24 @@ def test_draw_summary_marks_ready_hands():
         if draws >= 3:
             break
     assert draws > 0
+
+
+def test_incoming_is_current_and_private():
+    seen = set()
+    for s in play(5):
+        public = masked_state(s, None)["players"]
+        full = masked_state(s, None, reveal_all=True)["players"]
+        for p in range(4):
+            move = full[p]["incoming"]
+            if p != s.turn or s.phase is not Phase.DISCARD:
+                assert move is None and public[p]["incoming"] is None
+            elif s.after_call:
+                m = s.melds[p][-1]
+                assert move == public[p]["incoming"] == {"kind": m.type.value, "tile": m.called}
+                seen.add(m.type.value)
+            elif s.last_draw is not None:
+                assert public[p]["incoming"] is None
+                assert masked_state(s, (p + 1) % 4)["players"][p]["incoming"] is None
+                assert move == {"kind": "DRAW", "tile": s.last_draw}
+                seen.add("DRAW")
+    assert seen == {"DRAW", "CHI", "PON"}

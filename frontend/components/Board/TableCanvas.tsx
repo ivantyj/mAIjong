@@ -1,5 +1,6 @@
 "use client";
 
+import { shownHand, justCalled } from "@/lib/incoming";
 import { displayTiles } from "@/lib/meldDisplay";
 import { Application, Container, Graphics, Sprite, Texture, type Ticker } from "pixi.js";
 import { useEffect, useRef } from "react";
@@ -169,7 +170,7 @@ function outline(c: Container, s: Sprite, color: number, width = 2.5) {
 /** Draws melds left→right starting at x; returns the x after the last meld.
  * Concealed kongs show their two outer tiles face down (all four for opponents). */
 function drawMelds(c: Container, tex: Textures, melds: MeldView[], x: number, y: number, w: number,
-  highlight: number | null): number {
+  highlight: number | null, called: boolean): number {
   for (const m of melds) {
     displayTiles(m).forEach((t, i) => {
       const faceDown = t === null || (m.type === "AN_KONG" && (i === 0 || i === 3));
@@ -177,7 +178,8 @@ function drawMelds(c: Container, tex: Textures, melds: MeldView[], x: number, y:
       s.x = x;
       s.y = y;
       c.addChild(s);
-      if (!faceDown && t === highlight) outline(c, s, COLORS.cyan);
+      if (called && m === melds[melds.length - 1] && i === 1) outline(c, s, COLORS.gold, 3);
+      else if (!faceDown && t === highlight) outline(c, s, COLORS.cyan);
       x += w - 1;
     });
     x += w * 0.35;
@@ -257,18 +259,20 @@ function drawOpponent(area: Container, tex: Textures, p: PlayerView, g: TableLay
   const h = (w * TILE_H) / TILE_W;
   const y = g.L / 2 - h - 8;
   const meldCount = p.melds.reduce((n, m) => n + m.tiles.length, 0);
-  const total = p.hand_count + meldCount + p.melds.length * 0.35;
+  const { tiles: handTiles, fresh } = shownHand(p);
+  const total = (fresh >= 0 ? 0.45 : 0) + p.hand_count + meldCount + p.melds.length * 0.35;
   let x = -((total * (w - 1)) / 2);
-  const handTiles = p.hand ?? Array(p.hand_count).fill(null);
-  for (const t of handTiles) {
+  for (const [index, t] of handTiles.entries()) {
+    if (index === fresh) x += w * 0.45;
     const s = tileSprite(tex, t, w);
     s.x = x;
     s.y = y;
     area.addChild(s);
+    if (index === fresh) outline(area, s, COLORS.gold, 3);
     x += w - 1;
   }
   x += w * 0.5;
-  drawMelds(area, tex, p.melds, x, y, w, highlight);
+  drawMelds(area, tex, p.melds, x, y, w, highlight, justCalled(p));
   p.flowers.forEach((f, i) => {
     const s = tileSprite(tex, f, w * 0.72);
     // clear of the seat badges, which sit in the corners (0.4 L from the centre)
@@ -282,10 +286,11 @@ function drawMyHand(app: Application, mem: Memory, stage: Container, tex: Textur
   sc: Scene, g: TableLayout) {
   const hand = p.hand ?? [];
   const meldCount = p.melds.reduce((n, m) => n + m.tiles.length, 0);
-  const lastDraw = sc.view.last_draw;
+  const won = p.incoming?.kind === "HU" || p.incoming?.kind === "SELF_DRAW";
+  const lastDraw = p.incoming && (won || p.incoming.kind === "DRAW") ? p.incoming.tile : sc.view.last_draw;
   let tiles = hand;
   let drawn: number | null = null;
-  if (lastDraw !== null && sc.view.turn === p.seat && sc.view.phase === "DISCARD") {
+  if (lastDraw !== null && (won || (sc.view.turn === p.seat && sc.view.phase === "DISCARD"))) {
     const idx = hand.lastIndexOf(lastDraw);
     if (idx >= 0) {
       tiles = [...hand.slice(0, idx), ...hand.slice(idx + 1)];
@@ -314,6 +319,7 @@ function drawMyHand(app: Application, mem: Memory, stage: Container, tex: Textur
     const playable = sc.discardable.has(t);
     if (sc.discardable.size > 0 && !playable) s.tint = 0x9aa0bf;
     stage.addChild(s);
+    if (i === "drawn" && !isSel) outline(stage, s, COLORS.gold, 3);
     if (isSel) {
       stage.addChild(new Graphics().roundRect(s.x - 2, s.y - 2, w + 4, h + 4, 8)
         .stroke({ width: 3, color: COLORS.cyan }));
@@ -357,7 +363,7 @@ function drawMyHand(app: Application, mem: Memory, stage: Container, tex: Textur
       place(drawn, "drawn");
     }
     x += w * 0.5;
-    drawMelds(stage, tex, p.melds, x, y + h * 0.28, w * 0.72, sc.selected);
+    drawMelds(stage, tex, p.melds, x, y + h * 0.28, w * 0.72, sc.selected, justCalled(p));
   });
 }
 
