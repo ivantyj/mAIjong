@@ -61,7 +61,7 @@ function RoomView({ id }: { id: string }) {
   const seat = useGame((s) => s.seat);
   const error = useGame((s) => s.error);
   const t = useT();
-  const [tableRef, layout] = useTableLayout();
+  const [tableRef, layout] = useTableLayout(true);
   useTableKeys();
 
   useEffect(() => {
@@ -163,13 +163,7 @@ function RoomView({ id }: { id: string }) {
 
   return (
     <main className="flex h-dvh flex-col">
-      <div role="dialog" aria-label={t("請橫向遊玩")} className="table-rotate fixed inset-0 z-50 flex-col items-center justify-center gap-5 bg-[#10162e] px-8 text-center">
-        <span aria-hidden="true" className="text-6xl">↻</span>
-        <h1 className="font-display text-3xl font-black">{t("請橫向遊玩")}</h1>
-        <p className="max-w-xs text-mist">{t("將手機轉成橫向，完整查看四家牌面與手牌。")}</p>
-        <Link href="/" className="mt-4 text-gold underline">{t("回大廳")}</Link>
-      </div>
-      <header className="relative z-30 flex items-center gap-3 border-b border-white/10 bg-black/25 px-3 py-2 text-sm whitespace-nowrap backdrop-blur short:py-0.5 sm:gap-4 sm:px-4">
+      <header data-study={view?.study ? "yes" : undefined} className="room-header relative z-30 flex items-center gap-3 border-b border-white/10 bg-black/25 px-3 py-2 text-sm whitespace-nowrap backdrop-blur short:py-0.5 sm:gap-4 sm:px-4">
         <Link href="/" className="font-display text-xl font-black text-gold">{t("麥醬")}</Link>
         <span className="text-mist"><span className="hidden sm:inline">{t("房間")} </span><span className="tabular text-ivory">{room.code}</span></span>
         {view && (
@@ -184,7 +178,7 @@ function RoomView({ id }: { id: string }) {
         <TableTools names={names} />
       </header>
       <div className="flex min-h-0 flex-1">
-        <section ref={tableRef} className="relative min-w-0 flex-1 overflow-hidden">
+        <section data-portrait={layout?.portrait || undefined} ref={tableRef} className="relative min-w-0 flex-1 overflow-hidden">
           {layout && <TableFelt g={layout} />}
           <TableCanvas />
           {layout && view && (
@@ -196,7 +190,7 @@ function RoomView({ id }: { id: string }) {
           <TableAnnouncer />
           {/* two strips beside our own panel, so neither help text nor buttons cover it */}
           {layout && (
-            <div className="pointer-events-none absolute inset-x-3 z-10 flex items-end justify-between"
+            <div className="room-controls pointer-events-none absolute inset-x-3 z-10 flex items-end justify-between"
               style={{ bottom: layout.handBlock + layout.handH * 0.28 + 4, ["--strip" as string]: `${besideMyPanel(layout)}px` }}>
               <div className="flex w-(--strip) flex-col items-start gap-2 [&>*]:pointer-events-auto">
                 {watching ? <SpectatorBanner names={names} /> : <><CoachNote /><ReadyWaits /><TileInfo /></>}

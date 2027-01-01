@@ -8,19 +8,22 @@ import { splitLevel, useT } from "@/lib/i18n";
 import type { GameView, PlayerView } from "@/lib/protocol";
 import { sfx } from "@/lib/sfx";
 import { type TableLayout, relSeat, seatCorner, seatStamp, tableLayout } from "@/lib/tableLayout";
-import { windName } from "@/lib/tiles";
+import { moveLabel } from "@/lib/incoming";
+import { TileImage } from "@/components/Hand/TileImage";
+import { visibleWaits } from "@/lib/replayReady";
+import { tileNameZh, tileName, windName } from "@/lib/tiles";
 import { useAccount } from "@/store/accountStore";
 import { useGame } from "@/store/gameStore";
 
 /** Tracks the size of the table area so the DOM layers line up with the Pixi canvas.
  * Returns a callback ref: the table element only appears once the game starts. */
-export function useTableLayout(): [(el: HTMLElement | null) => void, TableLayout | null] {
+export function useTableLayout(live = false): [(el: HTMLElement | null) => void, TableLayout | null] {
   const [el, setEl] = useState<HTMLElement | null>(null);
   const [g, setG] = useState<TableLayout | null>(null);
   useEffect(() => {
     if (!el) return;
     const update = () => {
-      setG(tableLayout(el.clientWidth, el.clientHeight));
+      setG(tableLayout(el.clientWidth, el.clientHeight, live));
       // Pixi only measures its host when the window resizes; a panel opening beside the table
       // changes the host alone
       window.dispatchEvent(new Event("resize"));
@@ -29,7 +32,7 @@ export function useTableLayout(): [(el: HTMLElement | null) => void, TableLayout
     const ro = new ResizeObserver(update);
     ro.observe(el);
     return () => ro.disconnect();
-  }, [el]);
+  }, [el, live]);
   return [setEl, g];
 }
 
@@ -37,6 +40,14 @@ export function useTableLayout(): [(el: HTMLElement | null) => void, TableLayout
 export function TableFelt({ g }: { g: TableLayout }) {
   const cloth = useAccount((s) => s.profile?.equipped.table) ?? "emerald";
   const [a, b] = TABLE_CLOTHS[cloth] ?? TABLE_CLOTHS.emerald;
+  if (g.wide) return (
+    <div data-table-felt aria-hidden="true" className="pointer-events-none absolute inset-x-1 top-0 rounded-2xl border border-white/20"
+      style={{ height: g.L, background: `radial-gradient(ellipse at center, ${a}, ${b})`, boxShadow: "inset 0 0 24px #0005" }}>
+      <div className="absolute inset-y-2 inset-x-1/3 border-x border-white/20">
+        <div className="absolute inset-x-3 top-[60%] border-t border-white/20" />
+      </div>
+    </div>
+  );
   const pad = g.rim;
   return (
     <div data-table-felt aria-hidden="true" className="pointer-events-none absolute rounded-[28px]"
@@ -128,11 +139,12 @@ function useTurnClock(view: GameView, timeLimit: number | null): Record<number, 
 
 const ringColor = (c: Clock | undefined) => (c && c.left <= 5 ? "#ff4d6a" : "#38d0ff");
 
-function SeatPanel({ g, rel, name, player: p, dealer, acting, clock }: {
-  g: TableLayout; rel: number; name: string; player: PlayerView; dealer: boolean; acting: boolean; clock?: Clock;
+function SeatPanel({ g, rel, name, player: p, revealed, dealer, acting, clock }: {
+  g: TableLayout; rel: number; name: string; player: PlayerView; revealed: boolean; dealer: boolean; acting: boolean; clock?: Clock;
 }) {
   const t = useT();
-  const { base, level } = splitLevel(name);
+  const move = moveLabel(p);
+  const { base, level } = move ? {base: move, level: ""} : splitLevel(name);
   const tag = `shrink-0 rounded-md px-1 font-black ${g.compact ? "text-[10px]" : "text-xs"}`;
   const badges = (
     <>
@@ -149,15 +161,36 @@ function SeatPanel({ g, rel, name, player: p, dealer, acting, clock }: {
       {p.score > 0 ? `+${p.score}` : p.score}
     </span>
   );
+  const waits = revealed ? visibleWaits(p) : [];
+  if (waits.length) {
+    const label = (p.incoming?.kind === "DRAW" ? "摸前聽 " : "聽 ") + waits.map(tileNameZh).join(" ");
+    const width = g.panelW - 8;
+    const fontSize = Math.min(g.panelH / 2 - 1, 16);
+    const fit = label.length * fontSize > width;
+    return (
+      <div data-seat-panel={rel} aria-label={name + " " + move + " " + label}
+        style={{ width: g.panelW, height: g.panelH }}
+        className={`flex flex-col justify-center rounded-lg bg-black/65 px-1 font-bold ${acting ? "ring-1 ring-gold" : ""}`}>
+        <div className="flex items-center gap-1 leading-none" style={{fontSize: Math.min(fontSize, 13)}}>
+          <span className="shrink-0">{windName(p.seat_wind)}{dealer && "莊"}{p.declared_ting && "報聽"}</span>
+          <span className="min-w-0 flex-1 truncate text-gold">{base}</span>
+          {seconds || (!g.compact && score)}
+        </div>
+        <svg width={width} height={fontSize + 2} className="fill-current text-cyan">
+          <text y={fontSize} fontSize={fontSize} textLength={fit ? width : undefined} lengthAdjust="spacingAndGlyphs">{label}</text>
+        </svg>
+      </div>
+    );
+  }
   return (
-    <div data-seat-panel={rel} aria-label={name} style={{ width: g.panelW, height: g.panelH }}
+    <div data-seat-panel={rel} aria-label={move ? name + " " + move : name} style={{ width: g.panelW, height: g.panelH }}
       className={`flex items-center overflow-hidden rounded-xl transition-colors duration-300 ${
         g.compact ? "gap-1 pr-2 pl-0.5" : "gap-2 px-2"} ${acting ? "bg-black/65 ring-1 ring-gold" : "bg-black/40"}`}>
       <Avatar name={name} size={g.compact ? 16 : 34} active={acting && !clock} progress={clock?.frac} ringColor={ringColor(clock)} />
       {g.panelLine ? (
         <>
           {badges}
-          <span className="min-w-0 flex-1 truncate text-[11px] font-bold">{base}</span>
+          <span className={`min-w-0 flex-1 truncate font-bold ${move ? "text-gold" : ""}`} style={{fontSize:g.wide ? 13 : 11}}>{base}</span>
           {seconds}
           {score}
         </>
@@ -166,7 +199,7 @@ function SeatPanel({ g, rel, name, player: p, dealer, acting, clock }: {
           <div className="flex items-center gap-1">{badges}{g.compact && score}{seconds}</div>
           <div className="flex min-w-0 items-center gap-1">
             {/* a bot's name is short and must stay whole; a long level tag gives way */}
-            <span className={`font-bold ${g.compact ? "text-[11px]" : "text-sm"} ${level && !g.compact ? "shrink-0" : "truncate"}`}>{base}</span>
+            <span className={`font-bold ${move ? "text-gold" : ""} ${g.compact ? "text-[11px]" : "text-sm"} ${level && !g.compact ? "shrink-0" : "truncate"}`}>{base}</span>
             {level && !g.compact && (
               <span className="min-w-0 truncate rounded bg-white/15 px-1 text-[10px] font-bold text-ivory-dim">{level}</span>
             )}
@@ -194,12 +227,14 @@ export function TableHud({ g, view, names, timeLimit = null }: {
         const acting = view.acting.includes(p.seat) && view.phase !== "ENDED";
         return (
           <Abs key={p.seat} x={pos.x} y={pos.y}>
-            <SeatPanel g={g} rel={rel} name={names[p.seat] ?? `#${p.seat + 1}`} player={p}
+            <SeatPanel g={g} rel={rel} name={names[p.seat] ?? `#${p.seat + 1}`} player={p} revealed={view.players.every(player => player.hand != null)}
               dealer={view.dealer === p.seat} acting={acting} clock={acting ? clocks[p.seat] : undefined} />
           </Abs>
         );
       })}
-      <Compass g={g} view={view} clocks={clocks} />
+      {view.phase === "ENDED" && view.result?.kind === "HU" && view.result.winner != null
+        ? <WinMarker key={view.game_id} g={g} view={view} winner={view.result.winner} />
+        : <Compass g={g} view={view} clocks={clocks} />}
       {effects.map((e) => {
         const rel = relSeat(e.seat, me);
         const pos = seatStamp(rel, g);
@@ -213,6 +248,27 @@ export function TableHud({ g, view, names, timeLimit = null }: {
       <SeatBubbles g={g} me={me} names={names} />
     </div>
   );
+}
+
+function WinMarker({g, view, winner}: {g: TableLayout; view: GameView; winner: number}) {
+  const [small, setSmall] = useState(false);
+  const win = view.result!;
+  const seat = (n: number) => n === view.you ? "你" : windName(view.players[n].seat_wind) + "家";
+  const tile = win.win_tile;
+  const title = seat(winner) + (win.flower_win ? "花牌胡" : win.self_draw ? "自摸" : "胡牌");
+  return <Abs x={g.cx} y={g.cy}>
+    <button data-win-marker type="button" aria-expanded={!small}
+      aria-label={title + (tile == null ? "" : tileName(tile)) + (small ? "，展開" : "，縮小")}
+      onClick={() => setSmall(!small)}
+      className="pointer-events-auto flex items-center gap-3 whitespace-nowrap rounded-xl border-2 border-gold bg-[#10152b] p-1.5 text-ivory shadow-xl">
+      {tile != null && <TileImage id={tile} width={small ? 26 : g.compact ? 40 : 54}/>}
+      {(!small || tile == null) && <span className="pr-1 text-left text-sm font-bold leading-tight">
+        {title}
+        {tile != null && <strong className="block text-xl text-gold">{tileName(tile)}</strong>}
+        {!small && win.loser != null && !win.self_draw && <span className="block text-xs text-rose-200">{seat(win.loser)}放槍</span>}
+      </span>}
+    </button>
+  </Abs>;
 }
 
 function Compass({ g, view, clocks }: {
@@ -243,6 +299,14 @@ function Compass({ g, view, clocks }: {
   const rr = size * (small ? 0.24 : 0.27);
   const ring = 2 * Math.PI * rr;
   const tilesLeft = t("餘 {n} 張", { n: view.drawable });
+  if (g.wide) return (
+    <Abs x={g.W / 6} y={19}>
+      <div className="flex items-center gap-3 whitespace-nowrap rounded-full bg-black/40 px-4 py-1 font-bold tabular">
+        <span data-tiles-left className="text-sm">{tilesLeft}</span>
+        {left !== null && <span data-seconds className="text-lg leading-5" style={{color:ringColor(clock)}}>{left}s</span>}
+      </div>
+    </Abs>
+  );
   return (
     <>
     {small && (left !== null || size < 60) && (

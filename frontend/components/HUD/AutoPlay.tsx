@@ -35,7 +35,6 @@ function AutoSwitches({ g }: { g: TableLayout }) {
   const phase = useGame((s) => s.view?.phase);
   const turn = useGame((s) => s.view?.turn);
   const lastDraw = useGame((s) => s.view?.last_draw);
-  const t = useT();
   const [pending, setPending] = useState(false);
   const over = phase === "ENDED";
   useEffect(() => newHand(), [gameId, over, newHand]);
@@ -56,9 +55,21 @@ function AutoSwitches({ g }: { g: TableLayout }) {
     };
   }, [auto, legal, online, phase, turn, lastDraw, setAuto]);
 
+  return <AutoOptions g={g} pending={pending} />;
+}
+
+export function AutoMenu() {
+  const allowed = useGame(s => s.seat !== null && !!s.room && !s.room.scenario && !s.room.config.tutor);
+  return allowed ? <AutoOptions /> : null;
+}
+
+function AutoOptions({g, pending}: {g?: TableLayout; pending?: boolean}) {
+  const auto = useAssist(s => s.auto);
+  const setAuto = useAssist(s => s.setAuto);
+  const t = useT();
   return (
-    <div role="group" aria-label={t("自動操作")} data-auto className="absolute top-2 right-2 z-10 flex flex-wrap justify-end gap-1.5 short:top-1.5 short:gap-1"
-      style={{ maxWidth: (g.W - g.L) / 2 - g.rim - 12 }}>
+    <div role="group" aria-label={t("自動操作")} data-auto className={g ? "absolute top-2 right-2 z-10 flex-wrap justify-end gap-1.5 short:top-1.5 short:gap-1 hidden lg:flex" : "grid gap-1 border-t border-white/15 pt-2"}
+      style={g && { transformOrigin: "top right", transform: g.wide ? "scale("+Math.min(1,g.W/790)+")" : undefined, maxWidth: g.wide ? 270 : (g.W - g.L) / 2 - g.rim - 12 }}>
       {OPTIONS.map(({ key, label, hint }) => (
         <button key={key} type="button" aria-pressed={auto[key]} title={t(hint)} onClick={() => setAuto(key, !auto[key])}
           className={`flex h-8 items-center gap-1.5 rounded-full px-3 text-xs font-black whitespace-nowrap transition-colors short:h-7 short:px-2.5 ${

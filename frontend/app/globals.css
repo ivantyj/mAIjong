@@ -211,12 +211,36 @@ select::-ms-expand {
   border-radius: 10px; font-size: 40px; font-weight: 700; line-height: 1;
   box-shadow: 0 5px 0 #176d51, 0 10px 20px #0005;
 }
-.table-rotate { display: none; }
 @media (max-width: 640px) and (orientation: portrait) {
-  .table-rotate { display: flex; }
+  .room-header { padding: 4px 8px; gap: 6px; font-size: 12px; }
+  .room-header > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .room-header > .ml-auto { gap: 4px; }
 }
-
+[data-portrait] .room-controls {
+  inset-inline: 6px; height: 50px; justify-content: center; align-items: end;
+}
+[data-portrait] .room-controls > :first-child {
+  position: absolute; bottom: 50px; right: 0; width: 65%; height: 42px;
+  flex-direction: row; align-items: center; overflow: auto;
+}
+[data-portrait] [data-tile-info] { flex-wrap: nowrap; }
+[data-portrait] [data-play-help] { white-space: nowrap; padding: 6px; }
+[data-portrait] [data-play-help] span { display: none; }
+[data-portrait] .room-controls > :last-child { width: 100%; align-items: center; }
+[data-portrait] .table-actions { position: relative; max-height: 104px; max-width: 100%; overflow: auto; padding: 3px 0 6px; }
+[data-portrait] .table-actions [role=group] { justify-content: center; gap: 6px; }
+[data-portrait] .table-actions .btn-game { min-height: 39px; font-size: 15px; padding: 5px 10px; }
 @media (max-height: 500px) and (orientation: landscape) {
   .table-actions { transform: scale(.82); transform-origin: bottom right; width: calc(100% / .82); }
   .table-actions .btn-game { padding: .55rem .65rem; font-size: 1rem; }
+}
+
+@media (max-width: 720px) {
+  .room-header[data-study] > span.text-mist { display: none; }
+  .room-header[data-study] { gap: 4px; padding-inline: 5px; }
+  .room-header[data-study] > .ml-auto { gap: 2px; }
+}
+@media (max-width: 390px) {
+  .room-header[data-study] > a { font-size: 15px; }
+  .room-header[data-study] > div:not(.ml-auto) > button { padding-inline: 5px; }
 }

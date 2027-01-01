@@ -6,7 +6,7 @@ import { Application, Container, Graphics, Sprite, Texture, type Ticker } from "
 import { useEffect, useRef } from "react";
 import type { GameView, MeldView, PlayerView } from "@/lib/protocol";
 import { sfx } from "@/lib/sfx";
-import { type TableLayout, relSeat, tableLayout } from "@/lib/tableLayout";
+import { type TableLayout, relSeat, seatCorner, tableLayout } from "@/lib/tableLayout";
 import { TILE_H, TILE_W, ensureTileFont, tileBack, tileCanvas } from "@/lib/tilePainter";
 import { useLocale } from "@/lib/i18n";
 import { useAccount } from "@/store/accountStore";
@@ -189,6 +189,7 @@ function drawMelds(c: Container, tex: Textures, melds: MeldView[], x: number, y:
 }
 
 interface Scene {
+  fixed?: boolean;
   view: GameView;
   selected: number | null;
   discardable: Set<number>;
@@ -207,13 +208,52 @@ function render(app: Application, tex: Textures, sc: Scene) {
     memories.set(app, mem);
   }
   mem.generation += 1;
-  const g = tableLayout(app.screen.width, app.screen.height);
+  const g = tableLayout(app.screen.width, app.screen.height, !sc.fixed);
   const me = sc.view.you ?? 0;
   const last = sc.view.last_discard;
 
   for (const p of sc.view.players) {
     const rel = relSeat(p.seat, me);
     const area = new Container();
+    if (g.wide) {
+      area.x = seatCorner(rel, g).x;
+      stage.addChild(area);
+      const lane = g.W / 3 - 18;
+      const side = rel % 2 === 1;
+      const top = side ? 70 : 35;
+      const split = g.L * 0.6;
+      const band = Math.min(lane / 17, g.L * 0.085);
+      if (rel !== 0) {
+        // Compress face-down backs first, keeping exposed melds readable.
+        const { tiles: visible, fresh } = shownHand(p);
+        const units = p.melds.reduce((n,m) => n + m.tiles.length + 0.35, 0)
+          + (fresh >= 0 ? 0.45 : 0) + visible.length * (p.hand ? 1 : 0.58) + p.flowers.length * 0.77;
+        const width = Math.min(band, lane / Math.max(1, units));
+        let x = -units * width / 2;
+        for (const [index, tile] of visible.entries()) {
+          if (index === fresh) x += width * 0.45;
+          const sprite = tileSprite(tex, tile, width);
+          sprite.x = x;
+          sprite.y = top;
+          area.addChild(sprite);
+          if (index === fresh) outline(area, sprite, COLORS.gold, 3);
+          x += width * (p.hand ? 1 : 0.58);
+        }
+        x = drawMelds(area, tex, p.melds, x + 2, top, width, sc.selected, justCalled(p));
+        for (const f of p.flowers) {
+          const flower = tileSprite(tex, f, width * 0.75);
+          flower.x = x;
+          flower.y = top;
+          area.addChild(flower);
+          x += width * 0.77;
+        }
+      }
+      const y = rel === 0 ? split + 3 : top + band * TILE_H / TILE_W + 3;
+      const height = (rel === 2 ? split : g.L) - y - 4;
+      drawRiver(app, mem, area, tex, p, g, !!last && last[0] === p.seat, sc.selected,
+        {lane, y, height});
+      continue;
+    }
     area.x = g.cx;
     area.y = g.cy;
     area.rotation = (-rel * Math.PI) / 2;
@@ -227,17 +267,27 @@ function render(app: Application, tex: Textures, sc: Scene) {
 }
 
 function drawRiver(app: Application, mem: Memory, area: Container, tex: Textures, p: PlayerView,
-  g: TableLayout, lastIsMine: boolean, highlight: number | null) {
-  const perRow = 6;
-  const w = g.sd;
-  const h = g.sdH;
+  g: TableLayout, lastIsMine: boolean, highlight: number | null,
+  zone?: {lane: number; y: number; height: number}) {
+  let perRow = 6;
+  let w = g.sd;
+  if (zone) {
+    // Pack later turns into additional rows without clipping earlier discards.
+    w = 0;
+    for (let rows = 1; rows <= Math.max(1,p.discards.length); rows++) {
+      const cols = Math.max(1, Math.ceil(p.discards.length / rows));
+      const fit = Math.min(g.sd, zone.lane / cols, zone.height * TILE_W / (rows * TILE_H));
+      if (fit > w) { w = fit; perRow = cols; }
+    }
+  }
+  const h = zone ? w * TILE_H / TILE_W : g.sdH;
   const startX = -((perRow * w) / 2);
-  const startY = g.L * 0.13;
+  const startY = zone ? zone.y : g.L * 0.13;
   const isNew = p.discards.length === (mem.rivers[p.seat] ?? 0) + 1;
   p.discards.forEach((t, i) => {
     const s = tileSprite(tex, t, w);
     s.x = startX + (i % perRow) * w;
-    s.y = startY + Math.floor(i / perRow) * (h - 3);
+    s.y = startY + Math.floor(i / perRow) * (zone ? h : h - 3);
     if (p.tsumogiri?.[i]) s.tint = 0xb4b8cf; // tsumogiri: drawn and discarded straight away
     area.addChild(s);
     const newest = i === p.discards.length - 1;
@@ -301,9 +351,11 @@ function drawMyHand(app: Application, mem: Memory, stage: Container, tex: Textur
   const justDrew = drawn !== null && hand.length === mem.handLen + 1;
   mem.handLen = hand.length;
   // one row, or two on portrait phones; the fresh draw and the melds end the last row
-  const split = g.handRows === 2 ? Math.ceil(tiles.length / 2) : tiles.length;
+  const extra = (drawn === null ? 0 : 1.4) + meldCount * 0.72 + p.melds.length * 0.3;
+  const split = g.portrait ? Math.min(tiles.length, Math.round((tiles.length + extra) / 2))
+    : g.handRows === 2 ? Math.ceil(tiles.length / 2) : tiles.length;
   const rows = g.handRows === 2 ? [tiles.slice(0, split), tiles.slice(split)] : [tiles];
-  const tail = 1.4 + meldCount * 0.72 + p.melds.length * 0.3 + 0.5;
+  const tail = g.portrait ? extra : 1.4 + meldCount * 0.72 + p.melds.length * 0.3 + 0.5;
   const widest = Math.max(...rows.map((r, k) => r.length + (k === rows.length - 1 ? tail : 0)));
   // shrink the tiles so every row fits the width
   const w = Math.min(g.handW, (g.W - 16) / widest);
@@ -436,7 +488,7 @@ export function TableCanvas({ fixed }: { fixed?: StaticTable } = {}) {
     const st = useGame.getState();
     const f = fixedRef.current;
     if (app && tex && f) {
-      render(app, tex, { view: f.view, selected: null, discardable: new Set(), onTile: () => undefined });
+      render(app, tex, { fixed: true, view: f.view, selected: null, discardable: new Set(), onTile: () => undefined });
       return;
     }
     if (!app || !tex || !st.view) return;
