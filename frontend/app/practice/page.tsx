@@ -1,5 +1,6 @@
 "use client";
 
+import { displayTiles } from "@/lib/meldDisplay";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { GameButton } from "@/components/Game/GameButton";
@@ -180,7 +181,7 @@ function DefensePanel() {
               <div className="flex flex-wrap gap-[1px]">{d.map((tile, i) => <TileImage key={i} id={tile} width={24} />)}</div>
               {(st.melds[p] ?? []).map((m, i) => (
                 <span key={`m${i}`} className="ml-2 flex gap-[1px] border-l border-white/15 pl-2">
-                  {m.tiles.map((tile, j) => <TileImage key={j} id={m.type === "AN_KONG" && p !== st.seat ? null : tile} width={24} />)}
+                  {displayTiles(m).map((tile, j) => <TileImage key={j} id={m.type === "AN_KONG" && p !== st.seat ? null : tile} width={24} />)}
                 </span>
               ))}
             </div>

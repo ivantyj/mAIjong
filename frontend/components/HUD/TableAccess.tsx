@@ -1,5 +1,6 @@
 "use client";
 
+import { displayTiles } from "@/lib/meldDisplay";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { localName, translate, useT } from "@/lib/i18n";
 import type { Action, GameView } from "@/lib/protocol";
@@ -207,7 +208,7 @@ export function HandList() {
         })}
       </ul>
       {(me?.melds.length ?? 0) > 0 && (
-        <p className="mt-2 text-sm">{t("副露：{m}", { m: me!.melds.map((m) => m.tiles.map((x) => (x === null ? t("暗") : tileName(x))).join(" ")).join(t("、")) })}</p>
+        <p className="mt-2 text-sm">{t("副露：{m}", { m: me!.melds.map((m) => displayTiles(m).map((x) => (x === null ? t("暗") : tileName(x))).join(" ")).join(t("、")) })}</p>
       )}
       {flowers.length > 0 && <p className="mt-1 text-sm">{t("花牌：{f}", { f: flowers.map(tileName).join(t("、")) })}</p>}
     </section>

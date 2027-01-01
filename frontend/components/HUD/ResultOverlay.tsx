@@ -1,5 +1,6 @@
 "use client";
 
+import { displayTiles } from "@/lib/meldDisplay";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Avatar } from "@/components/Game/Avatar";
 import { CoinIcon } from "@/components/Game/CoinCounter";
@@ -85,7 +86,7 @@ function RevealHand({ hand, winTile, melds }: {
       ))}
       {melds.map((m, i) => (
         <span key={i} className="ml-2 flex gap-[1px]">
-          {m.tiles.map((tile, j) => <TileImage key={j} id={tile} width={26} />)}
+          {displayTiles(m).map((tile, j) => <TileImage key={j} id={tile} width={26} />)}
         </span>
       ))}
     </div>

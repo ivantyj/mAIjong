@@ -1,5 +1,6 @@
 "use client";
 
+import { displayTiles } from "@/lib/meldDisplay";
 import { Application, Container, Graphics, Sprite, Texture, type Ticker } from "pixi.js";
 import { useEffect, useRef } from "react";
 import type { GameView, MeldView, PlayerView } from "@/lib/protocol";
@@ -170,7 +171,7 @@ function outline(c: Container, s: Sprite, color: number, width = 2.5) {
 function drawMelds(c: Container, tex: Textures, melds: MeldView[], x: number, y: number, w: number,
   highlight: number | null): number {
   for (const m of melds) {
-    m.tiles.forEach((t, i) => {
+    displayTiles(m).forEach((t, i) => {
       const faceDown = t === null || (m.type === "AN_KONG" && (i === 0 || i === 3));
       const s = tileSprite(tex, faceDown ? null : t, w);
       s.x = x;

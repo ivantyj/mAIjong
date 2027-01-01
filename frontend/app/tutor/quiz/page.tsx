@@ -1,5 +1,6 @@
 "use client";
 
+import { displayTiles } from "@/lib/meldDisplay";
 import { PageShell } from "@/components/Game/PageShell";
 import { useCallback, useEffect, useState } from "react";
 import { TileImage } from "@/components/Hand/TileImage";
@@ -19,8 +20,8 @@ type Meld = QuizPosition["opponent_melds"][number][number];
 /** One set; concealed kongs come face down from opponents and show their middle when yours. */
 function MeldTiles({ meld, width }: { meld: Meld; width: number }) {
   const t = useT();
-  const faces = meld.tiles.map((x, i) => (meld.type === "AN_KONG" && (i === 0 || i === 3) ? null : x));
-  const known = meld.tiles.filter((x) => x !== null);
+  const faces = displayTiles(meld).map((x, i) => (meld.type === "AN_KONG" && (i === 0 || i === 3) ? null : x));
+  const known = displayTiles(meld).filter((x) => x !== null);
   const label = known.length ? known.map(tileName).join(t("、")) : t("暗槓");
   return (
     <span role="group" aria-label={t("副露：{m}", { m: label })} className="flex gap-[1px]">
