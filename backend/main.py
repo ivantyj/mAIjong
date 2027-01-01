@@ -152,6 +152,8 @@ def create_app() -> FastAPI:
             settings.database_url.startswith("postgresql"):
         logging.getLogger("maijong").warning("SECRET_KEY is the development default; set one")
     app = FastAPI(title="mAIjong", version="0.1.0", lifespan=lifespan)
+    from starlette.middleware.trustedhost import TrustedHostMiddleware
+    app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1"])
     app.add_middleware(SecurityMiddleware)
     app.add_middleware(
         CORSMiddleware,

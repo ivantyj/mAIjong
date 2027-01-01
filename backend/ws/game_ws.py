@@ -8,6 +8,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import json
+import os
 from typing import Any
 
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
@@ -58,6 +59,10 @@ async def _refuse(ws: WebSocket, code: int, reason: str | None = None) -> None:
 @router.websocket("/ws/game/{room_id}")
 async def game_socket(ws: WebSocket, room_id: str, token: str | None = None,
                       batch: int = 0) -> None:
+    origin = ws.headers.get("origin")
+    if not origin or origin not in ("http://127.0.0.1:3000", os.getenv("MOBILE_ORIGIN")):
+        await ws.close(code=1008)
+        return
     manager: RoomManager = ws.app.state.rooms
     room = manager.get(room_id)
     seat: int | None = None

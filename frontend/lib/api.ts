@@ -5,6 +5,7 @@ import type { TaiRules } from "./taiRules";
 /** Backend base URL. Without NEXT_PUBLIC_API_URL the page talks to port 8000 on whatever host
  * served it, so opening the dev server by LAN address (or from a phone) still works. */
 export function apiUrl(): string {
+  if (typeof window !== "undefined" && window.location.protocol === "https:") return window.location.origin;
   if (process.env.NEXT_PUBLIC_API_URL) return process.env.NEXT_PUBLIC_API_URL;
   if (typeof window !== "undefined") return `${window.location.protocol}//${window.location.hostname}:8000`;
   return "http://localhost:8000";
