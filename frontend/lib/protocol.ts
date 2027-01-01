@@ -55,6 +55,7 @@ export interface HandResult {
 }
 
 export interface GameView {
+  study?: { paused: boolean; revealed: boolean; review?: import("./api").MoveReview & { threshold: number } };
   game_id: string;
   phase: "DISCARD" | "RESPONSE" | "ROB_KONG" | "ENDED";
   turn: number;

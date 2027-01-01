@@ -48,7 +48,7 @@ function AutoSwitches({ g }: { g: TableLayout }) {
     setPending(true);
     const id = setTimeout(() => {
       const st = useGame.getState();
-      if (st.legal === legal) st.act(action);  // still the same request
+      if (st.legal === legal) st.act(action, true);  // still the same request
     }, DELAY_MS);
     return () => {
       clearTimeout(id);

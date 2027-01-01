@@ -15,6 +15,7 @@ import { useAccount } from "@/store/accountStore";
 import { type GameEnd, useGame } from "@/store/gameStore";
 import { Medal } from "@/components/Game/Medal";
 import { Check } from "lucide-react";
+import { NextStudyHand } from "./StudyTools";
 import { MatchEndActions } from "@/components/HUD/MatchEndActions";
 import { ScenarioWrapUp } from "@/components/HUD/ScenarioPanel";
 
@@ -201,6 +202,7 @@ function Rewards() {
 function NextHandBar() {
   const t = useT();
   const at = useGame((s) => s.nextHandAt);
+  const solo = useGame(s => !!s.view?.study);
   const [now, setNow] = useState(() => Date.now());
   const [go, setGo] = useState(false);
   const [total, setTotal] = useState(0);
@@ -212,6 +214,7 @@ function NextHandBar() {
     const id = setInterval(() => setNow(Date.now()), 250);
     return () => { cancelAnimationFrame(raf); clearInterval(id); };
   }, [at]);
+  if (solo) return <NextStudyHand />;
   if (at === null) return <span>{t("下一手即將開始。")}</span>;
   const left = Math.max(0, Math.ceil((at - now) / 1000));
   return (

@@ -13,6 +13,7 @@ import { HintPanel } from "@/components/HUD/HintPanel";
 import { ResultOverlay } from "@/components/HUD/ResultOverlay";
 import { SidePanel } from "@/components/HUD/SidePanel";
 import { AutoPlay } from "@/components/HUD/AutoPlay";
+import { StudyTools } from "@/components/HUD/StudyTools";
 import { TableTools } from "@/components/HUD/TableTools";
 import { HandList, TableAnnouncer, useTableKeys } from "@/components/HUD/TableAccess";
 import { TableFelt, TableHud, useTableLayout } from "@/components/Board/TableOverlay";
@@ -178,6 +179,7 @@ function RoomView({ id }: { id: string }) {
           </span>
         )}
         {STATUS_TEXT[status] && <span className="min-w-0 truncate text-zhong">{t(STATUS_TEXT[status])}</span>}
+        <StudyTools />
         <SpectatorCount />
         <TableTools names={names} />
       </header>
@@ -189,6 +191,7 @@ function RoomView({ id }: { id: string }) {
             <TableHud g={layout} view={view} names={names} timeLimit={room.config.time_limit} />
           )}
           {layout && <AutoPlay g={layout} />}
+          {view?.study?.paused && <div role="status" className="pointer-events-none absolute bottom-0 inset-x-0 text-center text-xs font-bold text-gold">已暫停 · 計時與電腦都已停止</div>}
           <HandList />
           <TableAnnouncer />
           {/* two strips beside our own panel, so neither help text nor buttons cover it */}

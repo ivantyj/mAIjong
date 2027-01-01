@@ -1,3 +1,4 @@
+import { useAssist } from "./assistStore";
 import { withIncoming } from "@/lib/incoming";
 import { create } from "zustand";
 import type { Action, GameView, RoomInfo, ScenarioResult, ServerMessage, WinPayload } from "@/lib/protocol";
@@ -110,7 +111,7 @@ interface GameState {
   setStatus: (s: Status) => void;
   setSender: (fn: ((msg: object) => void) | null) => void;
   handle: (msg: ServerMessage) => void;
-  act: (a: Action) => void;
+  act: (a: Action, automatic?: boolean) => void;
   select: (tile: number | null) => void;
   sendChat: (text: string) => void;
   toggleHint: () => void;
@@ -206,8 +207,12 @@ export const useGame = create<GameState>((set, get) => ({
     const view = get().view;
     set({ watchSeat, view: view && seatView(view, watchSeat) });
   },
-  act: (a) => {
-    get().sender?.({ type: "ACTION", payload: a });
+  act: (a, automatic = false) => {
+    const { view, sender } = get();
+    if (view?.study?.paused) return;
+    const { review, threshold } = useAssist.getState();
+    const check = !automatic && review && view?.study && ["DISCARD", "TING"].includes(a.action_type);
+    sender?.({ type: "ACTION", payload: check ? { ...a, review_threshold: threshold } : a });
     set({ legal: [], deadline: null, waits: {}, selected: null, hintOpen: false, hint: null });
   },
   toggleHint: () => {

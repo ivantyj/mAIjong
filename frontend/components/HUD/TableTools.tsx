@@ -2,6 +2,7 @@
 
 import { Ellipsis, ListOrdered, MessageCircle, ScrollText } from "lucide-react";
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
+import { ReviewSettings } from "./LiveReview";
 import { SoundToggle } from "@/components/Game/SoundToggle";
 import { MatchRecord } from "@/components/HUD/MatchRecord";
 import { Sheet } from "@/components/HUD/Sheet";
@@ -142,6 +143,7 @@ export function TableTools({ names }: { names: string[] }) {
             <Icon size={18} strokeWidth={2.4} aria-hidden="true" />
           </button>
         ))}
+        <ReviewSettings desktop />
         <SoundToggle /><LocaleToggle />
       </div>
       <Popover label={t("選單")} width="w-56" className="lg:hidden" icon={<Ellipsis size={18} strokeWidth={2.6} aria-hidden="true" />}>
@@ -157,6 +159,7 @@ export function TableTools({ names }: { names: string[] }) {
                 <Icon size={18} strokeWidth={2.4} aria-hidden="true" />{label}
               </button>
             ))}
+            <ReviewSettings />
             <div className="flex items-center justify-between gap-2"><SoundToggle /><LocaleToggle /></div>
           </div>
         )}

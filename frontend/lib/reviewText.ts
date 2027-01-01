@@ -1,4 +1,4 @@
-import type { ReviewDecision } from "./api";
+import type { MoveReview } from "./api";
 import { translate as t } from "./i18n";
 
 export function shantenText(n: number): string {
@@ -12,7 +12,7 @@ const THREAT = {
 } as const;
 
 /** Why the AI would have played something else, most important first. */
-export function reviewReasons(d: ReviewDecision): string[] {
+export function reviewReasons(d: MoveReview): string[] {
   const { mine, ai } = d;
   const say: Record<string, () => string> = {
     missed_win: () => t("這裡可以胡牌，卻放過了。"),

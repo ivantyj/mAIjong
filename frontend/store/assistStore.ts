@@ -14,6 +14,9 @@ const save = (key: string, on: boolean) => {
 };
 
 interface AssistState {
+  review: boolean;
+  threshold: number;
+  setReview: (enabled: boolean, threshold: number) => void;
   auto: AutoFlags;
   /** hide what the other players say above their seats (the chat keeps it) */
   bubblesMuted: boolean;
@@ -27,6 +30,13 @@ interface AssistState {
 export const useAssist = create<AssistState>((set, get) => ({
   auto: { win: false, pass: false, discard: false },
   bubblesMuted: false,
+  review: false,
+  threshold: 30,
+  setReview: (review, threshold) => {
+    set({ review, threshold });
+    save("maijong.review", review);
+    try { localStorage.setItem("maijong.threshold", String(threshold)); } catch { /* private mode */ }
+  },
   setAuto: (key, on) => {
     if (key === "win") save(WIN_KEY, on);
     set({ auto: { ...get().auto, [key]: on } });
@@ -41,7 +51,10 @@ export const useAssist = create<AssistState>((set, get) => ({
   },
   load: () => {
     try {
+      const threshold = Number(localStorage.getItem("maijong.threshold"));
       set({
+        review: localStorage.getItem("maijong.review") === "1",
+        threshold: Number.isInteger(threshold) && threshold >= 5 && threshold <= 100 ? threshold : 30,
         auto: { ...get().auto, win: localStorage.getItem(WIN_KEY) === "1" },
         bubblesMuted: localStorage.getItem(MUTE_KEY) === "1",
       });

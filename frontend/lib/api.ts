@@ -136,7 +136,7 @@ export interface RoomConfigInput {
 
 export const rooms = {
   create: (type: string, config: Partial<RoomConfigInput>) =>
-    api<{ room_id: string; code: string; room: RoomInfo }>("/rooms", { method: "POST", json: { type, config } }),
+    api<{ room_id: string; code: string; room: RoomInfo }>("/rooms", { method: "POST", json: { type, config: { ...config, study: true } } }),
   get: (code: string) => api<RoomInfo>(`/rooms/${encodeURIComponent(code)}`),
   join: (roomId: string, name?: string, seat?: number) =>
     api<JoinResult>(`/rooms/${roomId}/join`, { method: "POST", json: { name, seat } }),
@@ -146,7 +146,7 @@ export const rooms = {
   start: (roomId: string) => api<RoomInfo>(`/rooms/${roomId}/start`, { method: "POST" }),
   leave: (roomId: string, wsToken: string) =>
     api<RoomInfo>(`/rooms/${roomId}/leave`, { method: "POST", json: { ws_token: wsToken } }),
-  quick: (name?: string) => api<JoinResult>("/rooms/quick/join", { method: "POST", json: { name } }),
+  quick: (name?: string) => api<JoinResult>("/rooms/quick/join?study=true", { method: "POST", json: { name } }),
 };
 
 /** Seat tickets are kept per room so a refresh reconnects to the same seat. */
@@ -286,10 +286,13 @@ interface MoveFacts {
 }
 
 /** One decision of a reviewed hand (backend/review.py). */
-export interface ReviewDecision {
+export interface ReviewDecision extends MoveReview {
   /** the replay step the decision was made in; the move itself leads to step + 1 */
   step: number;
   turn: number;
+}
+
+export interface MoveReview {
   kind: "discard" | "call" | "kong" | "win";
   verdict: "best" | "fine" | "questionable";
   cost: number;
