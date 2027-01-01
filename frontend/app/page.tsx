@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { PlayerBar } from "@/components/Account/PlayerBar";
 import { CoinIcon } from "@/components/Game/CoinCounter";
 import { GameButton } from "@/components/Game/GameButton";
@@ -29,16 +29,44 @@ const LEVELS = [
 ];
 const select = "rounded-xl border border-white/10 bg-felt-deep px-2 py-2 text-sm text-ivory";
 
+interface TableSettings {
+  seats: (number | null)[];
+  timeLimit: number | null;
+  rounds: number;
+  taiRules: TaiRules;
+}
+
+const defaults: TableSettings = { seats: [null, 3, 3, 3], timeLimit: 30, rounds: 1, taiRules: "gamesofa" };
+
+function readSettings(key: string): TableSettings {
+  try {
+    const saved = JSON.parse(localStorage.getItem(key) ?? "null");
+    if (Array.isArray(saved?.seats) && saved.seats.length === 4 && saved.seats[0] === null &&
+        saved.seats.every((v: unknown) => v === null || LEVELS.some((level) => level.v === v)) &&
+        [null, 15, 30, 60].includes(saved.timeLimit) && [1, 2, 3, 4].includes(saved.rounds) &&
+        Object.keys(TAI_RULES).includes(saved.taiRules)) return saved;
+  } catch {
+    // Storage may be blocked or contain invalid JSON.
+  }
+  return defaults;
+}
+
 export default function Lobby() {
   const router = useRouter();
   const t = useT();
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [code, setCode] = useState("");
-  const [timeLimit, setTimeLimit] = useState<number | null>(30);
-  const [rounds, setRounds] = useState(1);
-  const [taiRules, setTaiRules] = useState<TaiRules>("gamesofa");
-  const [seats, setSeats] = useState<(number | null)[]>([null, 3, 3, 3]);
+  const settingsKey = useAccount((s) => s.user ? `mj.table.v1.${s.user.id}` : s.loaded ? "mj.table.v1.local" : null);
+  const [owner, setOwner] = useState<string | null>(null);
+  const [settings, setSettings] = useState(defaults);
+  const { seats, timeLimit, rounds, taiRules } = settings;
+  const ready = settingsKey !== null && owner === settingsKey;
+
+  useEffect(() => {
+    setSettings(settingsKey ? readSettings(settingsKey) : defaults);
+    setOwner(settingsKey);
+  }, [settingsKey]);
 
   async function run(label: string, fn: () => Promise<void>) {
     setBusy(label);
@@ -63,6 +91,13 @@ export default function Lobby() {
     run("create", async () => {
       const r = await rooms.create("PRIVATE", { time_limit: timeLimit, rounds, tai_rules: taiRules, bot_levels: seats });
       const j = await rooms.join(r.room_id, undefined, 0);
+      if (settingsKey) {
+        try {
+          localStorage.setItem(settingsKey, JSON.stringify(settings));
+        } catch {
+          // A storage failure must never prevent entering the room.
+        }
+      }
       saveTicket(r.room_id, j);
       router.push(`/room/${r.room_id}`);
     });
@@ -150,10 +185,10 @@ export default function Lobby() {
             <div className="mt-2 grid grid-cols-2 gap-2">
               {seats.map((lvl, i) => (
                 <select key={i} aria-label={t("座位 {n}", { n: i + 1 })}
-                  value={i === 0 ? "me" : lvl === null ? "open" : String(lvl)} disabled={i === 0}
+                  value={i === 0 ? "me" : lvl === null ? "open" : String(lvl)} disabled={!ready || i === 0}
                   onChange={(e) => {
                     const v = e.target.value;
-                    setSeats(seats.map((x, j) => (j === i ? (v === "open" ? null : Number(v)) : x)));
+                    setSettings({ ...settings, seats: seats.map((x, j) => (j === i ? (v === "open" ? null : Number(v)) : x)) });
                   }} className={select}>
                   {i === 0 && <option value="me">{t("你")}</option>}
                   <option value="open">{t("留給玩家")}</option>
@@ -167,8 +202,8 @@ export default function Lobby() {
           <div className="mt-4 grid grid-cols-2 gap-3">
             <label className="flex flex-col gap-1 text-sm text-white/80">
               {t("每次行動時限")}
-              <select value={timeLimit ?? "none"} className={select}
-                onChange={(e) => setTimeLimit(e.target.value === "none" ? null : Number(e.target.value))}>
+              <select disabled={!ready} value={timeLimit ?? "none"} className={select}
+                onChange={(e) => setSettings({ ...settings, timeLimit: e.target.value === "none" ? null : Number(e.target.value) })}>
                 <option value={15}>{t("{n} 秒", { n: 15 })}</option>
                 <option value={30}>{t("{n} 秒", { n: 30 })}</option>
                 <option value={60}>{t("{n} 秒", { n: 60 })}</option>
@@ -177,7 +212,7 @@ export default function Lobby() {
             </label>
             <label className="flex flex-col gap-1 text-sm text-white/80">
               {t("打幾圈")}
-              <select value={rounds} onChange={(e) => setRounds(Number(e.target.value))} className={select}>
+              <select disabled={!ready} value={rounds} onChange={(e) => setSettings({ ...settings, rounds: Number(e.target.value) })} className={select}>
                 <option value={1}>{t("東風圈")}</option>
                 <option value={2}>{t("東南兩圈")}</option>
                 <option value={3}>{t("三圈")}</option>
@@ -186,7 +221,7 @@ export default function Lobby() {
             </label>
             <label className="col-span-2 flex flex-col gap-1 text-sm text-white/80">
               {t("台數規則")}
-              <select value={taiRules} onChange={(e) => setTaiRules(e.target.value as TaiRules)} className={select}>
+              <select disabled={!ready} value={taiRules} onChange={(e) => setSettings({ ...settings, taiRules: e.target.value as TaiRules })} className={select}>
                 {Object.entries(TAI_RULES).map(([id, r]) => <option key={id} value={id}>{t(r.label)}</option>)}
               </select>
               <span className="min-h-4 text-xs text-white/85" aria-live="polite">
@@ -195,7 +230,7 @@ export default function Lobby() {
             </label>
           </div>
           <div className="mt-auto pt-6">
-            <GameButton variant="blue" size="lg" className="w-full" onClick={create} disabled={busy !== null}>
+            <GameButton variant="blue" size="lg" className="w-full" onClick={create} disabled={!ready || busy !== null}>
               {busy === "create" ? t("開桌中…") : t("開桌")}
             </GameButton>
           </div>
