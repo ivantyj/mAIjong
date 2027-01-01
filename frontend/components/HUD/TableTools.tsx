@@ -100,6 +100,23 @@ function Phrases() {
   );
 }
 
+function SingleTapSetting() {
+  const enabled = useAssist(s => s.singleTap);
+  const setSingleTap = useAssist(s => s.setSingleTap);
+  const t = useT();
+  return (
+    <label className="flex min-h-9 cursor-pointer items-center justify-between gap-2 whitespace-nowrap rounded-xl bg-black/25 px-3 text-sm font-bold"
+      title={t("點一下打出，長按放開選牌。")}>
+      {t("單點出牌")}
+      <input type="checkbox" className="size-4 accent-gold" checked={enabled}
+        onChange={e => {
+          useGame.getState().select(null);
+          setSingleTap(e.target.checked);
+        }} />
+    </label>
+  );
+}
+
 /** Right end of the table's header. Below `lg` only the things needed mid-hand keep their own
  * button; the rest folds into one menu. */
 export function TableTools({ names }: { names: string[] }) {
@@ -143,10 +160,11 @@ export function TableTools({ names }: { names: string[] }) {
             <Icon size={18} strokeWidth={2.4} aria-hidden="true" />
           </button>
         ))}
+        {seated && <SingleTapSetting />}
         <ReviewSettings desktop />
         <SoundToggle /><LocaleToggle />
       </div>
-      <Popover label={t("選單")} width="w-56" className="lg:hidden" icon={<Ellipsis size={18} strokeWidth={2.6} aria-hidden="true" />}>
+      <Popover label={t("選單")} width="w-56 max-h-[calc(100dvh-72px)] overflow-y-auto" className="lg:hidden" icon={<Ellipsis size={18} strokeWidth={2.6} aria-hidden="true" />}>
         {(close) => (
           <div className="flex flex-col gap-2">
             {items.map(({ id, label, icon: Icon }) => (
@@ -159,6 +177,7 @@ export function TableTools({ names }: { names: string[] }) {
                 <Icon size={18} strokeWidth={2.4} aria-hidden="true" />{label}
               </button>
             ))}
+            {seated && <SingleTapSetting />}
             <ReviewSettings />
             <div className="flex items-center justify-between gap-2"><SoundToggle /><LocaleToggle /></div>
           </div>

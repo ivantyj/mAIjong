@@ -738,6 +738,9 @@ const EN: Record<string, string> = {
   "聽牌中": "Ready",
   // actions
   "可執行的動作": "Available actions",
+  "可宣告聽牌的牌會先選取。": "Tap a ready discard to see both options.",
+  "單點出牌": "One-tap discard",
+  "點一下打出，長按放開選牌。": "Tap to discard, hold and release to select.",
   "點一張牌選取，再點一次打出。": "Tap a tile to select it, tap again to discard.",
   "鍵盤：← → 選牌、Enter 打出。": " Keyboard: ← → to choose, Enter to discard.",
   "剩餘": "left",

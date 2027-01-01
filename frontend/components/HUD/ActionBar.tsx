@@ -6,6 +6,7 @@ import { HintButton } from "@/components/HUD/HintPanel";
 import { useT } from "@/lib/i18n";
 import type { Action } from "@/lib/protocol";
 import { tileName } from "@/lib/tiles";
+import { useAssist } from "@/store/assistStore";
 import { useGame } from "@/store/gameStore";
 
 const CHI_OFFSETS: Record<string, [number, number, number]> = {
@@ -75,6 +76,7 @@ export function ReadyWaits() {
 
 /** What to do now, or facts about the selected tile; the left counterpart of the action bar. */
 export function TileInfo() {
+  const singleTap = useAssist(s => s.singleTap);
   const legal = useGame((s) => s.legal);
   const selected = useGame((s) => s.selected);
   const discarding = useGame((s) => s.view?.phase === "DISCARD");
@@ -88,10 +90,11 @@ export function TileInfo() {
       </div>
     );
   }
+  const canDeclare = singleTap && legal.some((a) => a.action_type === "TING");
   if (!discarding || legal.some((a) => a.action_type === "HU" || a.action_type === "KONG")) return null;
   return (
     <p data-play-help className="rounded-2xl bg-black/40 px-3 py-1.5 text-xs text-ivory-dim sm:text-sm">
-      {t("點一張牌選取，再點一次打出。")}
+      {canDeclare ? t("可宣告聽牌的牌會先選取。") : singleTap ? t("點一下打出，長按放開選牌。") : t("點一張牌選取，再點一次打出。")}
       <span className="pointer-coarse:hidden">{t("鍵盤：← → 選牌、Enter 打出。")}</span>
     </p>
   );

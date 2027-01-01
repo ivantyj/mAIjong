@@ -2,6 +2,7 @@
 import { create } from "zustand";
 import type { AutoFlags } from "@/lib/autoPlay";
 
+const TAP_KEY = "maijong.singleTap";
 const WIN_KEY = "maijong.autoWin";
 const MUTE_KEY = "maijong.muteBubbles";
 
@@ -14,6 +15,8 @@ const save = (key: string, on: boolean) => {
 };
 
 interface AssistState {
+  singleTap: boolean;
+  setSingleTap: (enabled: boolean) => void;
   review: boolean;
   threshold: number;
   setReview: (enabled: boolean, threshold: number) => void;
@@ -30,6 +33,11 @@ interface AssistState {
 export const useAssist = create<AssistState>((set, get) => ({
   auto: { win: false, pass: false, discard: false },
   bubblesMuted: false,
+  singleTap: false,
+  setSingleTap: (singleTap) => {
+    save(TAP_KEY, singleTap);
+    set({ singleTap });
+  },
   review: false,
   threshold: 30,
   setReview: (review, threshold) => {
@@ -53,6 +61,7 @@ export const useAssist = create<AssistState>((set, get) => ({
     try {
       const threshold = Number(localStorage.getItem("maijong.threshold"));
       set({
+        singleTap: localStorage.getItem(TAP_KEY) === "1",
         review: localStorage.getItem("maijong.review") === "1",
         threshold: Number.isInteger(threshold) && threshold >= 5 && threshold <= 100 ? threshold : 30,
         auto: { ...get().auto, win: localStorage.getItem(WIN_KEY) === "1" },

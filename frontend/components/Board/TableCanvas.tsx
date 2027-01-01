@@ -10,6 +10,7 @@ import { type TableLayout, relSeat, tableLayout } from "@/lib/tableLayout";
 import { TILE_H, TILE_W, ensureTileFont, tileBack, tileCanvas } from "@/lib/tilePainter";
 import { useLocale } from "@/lib/i18n";
 import { useAccount } from "@/store/accountStore";
+import { useAssist } from "@/store/assistStore";
 import { useGame } from "@/store/gameStore";
 
 const COLORS = {
@@ -337,7 +338,13 @@ function drawMyHand(app: Application, mem: Memory, stage: Container, tex: Textur
         s.y = restY;
         app.render();
       });
+      let pressedAt = 0;
+      s.on("pointerdown", () => { pressedAt = performance.now(); });
       s.on("pointertap", () => {
+        if (useAssist.getState().singleTap && performance.now() - pressedAt >= 450) {
+          useGame.getState().select(t);
+          return;
+        }
         if (!isSel) sfx.select();
         sc.onTile(t);
       });
@@ -443,14 +450,16 @@ export function TableCanvas({ fixed }: { fixed?: StaticTable } = {}) {
       discardable,
       onTile: (tile) => {
         const cur = useGame.getState();
-        if (cur.selected === tile) {
-          const ting = cur.legal.find((a) => a.action_type === "TING" && a.tile === tile);
-          const plain = cur.legal.find((a) => a.action_type === "DISCARD" && a.tile === tile);
-          // a second tap discards; declaring ready is an explicit button
-          if (plain) cur.act(plain);
-          else if (ting) cur.act(ting);
-        } else {
+        const ting = cur.legal.find((a) => a.action_type === "TING" && a.tile === tile);
+        const plain = cur.legal.find((a) => a.action_type === "DISCARD" && a.tile === tile);
+        if (!plain && !ting) return;
+        // Keep the declaration choice available even in one-tap mode.
+        if (cur.selected !== tile && (ting || !useAssist.getState().singleTap)) {
           cur.select(tile);
+        } else if (plain) {
+          cur.act(plain);
+        } else if (ting) {
+          cur.act(ting);
         }
       },
     });
